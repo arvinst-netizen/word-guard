@@ -45,6 +45,7 @@ import {
 } from '../theme';
 import { uiArtKey } from '../ui-art';
 import { drawCastleVector, makeCastle } from '../ui/castle';
+import { isDialogOpen } from '../ui/dialog';
 import { makeIcon } from '../ui/icons';
 import { MonsterView, type MonsterLabelMode } from '../ui/monster';
 import { PetView } from '../ui/pet';
@@ -83,6 +84,10 @@ export class BattleScene extends Phaser.Scene {
   private ended = false;
   private introduced = new Set<string>();
   private card?: Phaser.GameObjects.Container;
+  private closeCard?: () => void;
+  private overlayConfirm?: () => void;
+  private overlayEscape?: () => void;
+  private onKeyDown?: (e: KeyboardEvent) => void;
   private scoreText!: Phaser.GameObjects.Text;
   private comboText!: Phaser.GameObjects.Text;
   private chanceG?: Phaser.GameObjects.Graphics;
@@ -134,7 +139,10 @@ export class BattleScene extends Phaser.Scene {
     this.views = new Map();
     this.tiles = [];
     this.overlay = undefined;
+    this.overlayConfirm = undefined;
+    this.overlayEscape = undefined;
     this.card = undefined;
+    this.closeCard = undefined;
     this.introduced = new Set();
     this.hpPulsing = false;
     this.boss = undefined;
@@ -174,7 +182,54 @@ export class BattleScene extends Phaser.Scene {
     for (const m of this.battle.monsters) this.spawnView(m, false);
     this.refreshHighlights();
 
+    this.onKeyDown = (e: KeyboardEvent) => {
+      if (this.ended || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || isDialogOpen()) return;
+      if (this.card) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          this.closeCard?.();
+        }
+        return;
+      }
+      if (this.overlay) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          this.overlayConfirm?.();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          this.overlayEscape?.();
+        }
+        return;
+      }
+      if (!this.running) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.showPause();
+        return;
+      }
+      if (e.key === ' ') {
+        e.preventDefault();
+        this.sayCurrent(true);
+        return;
+      }
+      if (this.battle.mode === 'spell' && this.battle.call && /^[a-zA-Z]$/.test(e.key)) {
+        const ch = e.key.toLowerCase();
+        const idx = this.battle.call.tiles.findIndex((t) => !t.used && t.ch === ch);
+        if (idx >= 0) {
+          e.preventDefault();
+          this.battle.tapTile(idx);
+        }
+      }
+    };
+    window.addEventListener('keydown', this.onKeyDown);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (this.onKeyDown) {
+        window.removeEventListener('keydown', this.onKeyDown);
+        this.onKeyDown = undefined;
+      }
       ctx().save();
       this.events.off('app-hidden');
     });
@@ -1032,20 +1087,21 @@ export class BattleScene extends Phaser.Scene {
     switch (ev.type) {
       case 'spawn':
         this.spawnView(ev.monster, true);
-        if (
-          this.battle.mode !== 'spell' &&
-          !ev.monster.decoy &&
-          !this.introduced.has(ev.monster.wordId) &&
-          !ctx().engine.stat(ev.monster.wordId, 'recognize')
-        ) {
-          this.showWordCard(ev.monster);
-        }
         break;
-      case 'call':
+      case 'call': {
         this.renderPanel();
         this.refreshHighlights();
-        if (this.battle.mode !== 'reverse') this.sayCurrent(false);
+        const needCard =
+          this.battle.mode !== 'spell' &&
+          !this.introduced.has(ev.wordId) &&
+          !ctx().engine.stat(ev.wordId, 'recognize');
+        if (needCard) {
+          this.showWordCard(ev.wordId);
+        } else if (this.battle.mode !== 'reverse') {
+          this.sayCurrent(false);
+        }
         break;
+      }
       case 'defeat': {
         const view = this.views.get(ev.monsterId);
         this.views.delete(ev.monsterId);
@@ -1221,12 +1277,13 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  private showWordCard(m: MonsterState): void {
-    const w = wordById(m.wordId);
-    this.introduced.add(m.wordId);
+  private showWordCard(wordId: string): void {
+    const w = wordById(wordId);
+    this.introduced.add(wordId);
     const { W, H, field } = this.L;
     const layer = this.add.container(0, 0).setDepth(95);
     this.card = layer;
+    this.closeCard = undefined;
     const shade = this.add.rectangle(W / 2, H / 2, W, H, PALETTE.ink, 0.28).setInteractive();
     layer.add(shade);
 
@@ -1272,15 +1329,18 @@ export class BattleScene extends Phaser.Scene {
         duration: 120,
         onComplete: () => {
           layer.destroy();
-          if (this.card === layer) this.card = undefined;
-          const view = this.views.get(m.id);
-          if (view?.active) {
-            this.tweens.add({ targets: view, y: view.y - 14, duration: 120, yoyo: true, repeat: 1 });
+          if (this.card === layer) {
+            this.card = undefined;
+            this.closeCard = undefined;
           }
         },
       });
     };
-    this.time.delayedCall(250, () => shade.once('pointerup', close));
+    this.time.delayedCall(250, () => {
+      if (closed) return;
+      this.closeCard = close;
+      shade.once('pointerup', close);
+    });
     this.time.delayedCall(1600, close);
   }
 
@@ -1490,8 +1550,10 @@ export class BattleScene extends Phaser.Scene {
     const layer = this.makeOverlay();
     const { W, H } = this.L;
     const g = this.add.graphics();
+    const firstBattle =
+      (ctx().engine.data.sessions?.length ?? 0) === 0 && !this.level.boss && this.level.chapter !== 'dictation';
     const pw = Math.min(620, W - 40);
-    const ph = 490;
+    const ph = firstBattle ? 300 : 490;
     const topY = H / 2 - ph / 2;
     drawBoard(g, W / 2 - pw / 2, topY, pw, ph, 26);
     layer.add(g);
@@ -1516,67 +1578,75 @@ export class BattleScene extends Phaser.Scene {
         .setOrigin(0.5),
     );
 
-    layer.add(this.add.text(W / 2, topY + 190, '开局选一个本局技能：', textStyle(22, PALETTE.ink)).setOrigin(0.5));
+    if (!firstBattle) {
+      layer.add(this.add.text(W / 2, topY + 190, '开局选一个本局技能：', textStyle(22, PALETTE.ink)).setOrigin(0.5));
 
-    const options: { id: StartSkill; name: string; desc: string; col: number }[] = [
-      { id: 'freeze', name: '冰冻', desc: '5连对停怪6秒', col: 0x48b8f2 },
-      { id: 'reveal', name: '提示一只', desc: '5连对免费标答案', col: 0xf5a623 },
-      { id: 'heart', name: '多一颗心', desc: '开局血量 +1', col: 0xe85d5d },
-    ];
-    const gap = 14;
-    const cw = Math.floor((pw - 48 - gap * 2) / 3);
-    const ch = 146;
-    const cy = topY + 286;
-    const cards: { id: StartSkill; bg: Phaser.GameObjects.Graphics; badge: Phaser.GameObjects.Text }[] = [];
+      const options: { id: StartSkill; name: string; desc: string; col: number }[] = [
+        { id: 'freeze', name: '冰冻', desc: '5连对停怪6秒', col: 0x48b8f2 },
+        { id: 'reveal', name: '提示一只', desc: '5连对免费标答案', col: 0xf5a623 },
+        { id: 'heart', name: '多一颗心', desc: '开局血量 +1', col: 0xe85d5d },
+      ];
+      const gap = 14;
+      const cw = Math.floor((pw - 48 - gap * 2) / 3);
+      const ch = 146;
+      const cy = topY + 286;
+      const cards: { id: StartSkill; bg: Phaser.GameObjects.Graphics; badge: Phaser.GameObjects.Text }[] = [];
 
-    const drawCards = () => {
-      for (const item of cards) {
-        const active = this.battle.startSkill === item.id;
-        item.bg.clear();
-        item.bg.fillStyle(active ? 0xfff8dc : 0xf7efe0, 1);
-        item.bg.fillRoundedRect(-cw / 2, -ch / 2, cw, ch, 18);
-        item.bg.lineStyle(active ? 5 : 3, active ? PALETTE.carrot : 0xd4b996, 1);
-        item.bg.strokeRoundedRect(-cw / 2, -ch / 2, cw, ch, 18);
-        item.badge.setVisible(active);
-      }
-    };
+      const drawCards = () => {
+        for (const item of cards) {
+          const active = this.battle.startSkill === item.id;
+          item.bg.clear();
+          item.bg.fillStyle(active ? 0xfff8dc : 0xf7efe0, 1);
+          item.bg.fillRoundedRect(-cw / 2, -ch / 2, cw, ch, 18);
+          item.bg.lineStyle(active ? 5 : 3, active ? PALETTE.carrot : 0xd4b996, 1);
+          item.bg.strokeRoundedRect(-cw / 2, -ch / 2, cw, ch, 18);
+          item.badge.setVisible(active);
+        }
+      };
 
-    options.forEach((opt, i) => {
-      const cx = W / 2 + (i - 1) * (cw + gap);
-      const card = this.add.container(cx, cy);
-      const bg = this.add.graphics();
-      card.add(bg);
-      if (opt.id === 'heart') {
-        const hg = this.add.graphics();
-        drawHeart(hg, 0, -28, 1.05, 1);
-        card.add(hg);
-      } else {
-        const icon = makeIcon(this, opt.id === 'reveal' ? 'star' : 'snow', 0, -28, 42, opt.col);
-        card.add(icon);
-      }
-      card.add(this.add.text(0, 14, opt.name, textStyle(22, PALETTE.ink)).setOrigin(0.5));
-      card.add(
-        this.add
-          .text(0, 44, opt.desc, textStyle(15, PALETTE.inkSoft, undefined, { wordWrap: { width: cw - 16 }, align: 'center' }))
-          .setOrigin(0.5),
-      );
-      const badge = this.add
-        .text(cw / 2 - 14, -ch / 2 + 12, '✓', textStyle(22, PALETTE.carrotDark))
-        .setOrigin(0.5);
-      card.add(badge);
-      card.setSize(cw, ch);
-      card.setInteractive({ useHandCursor: true });
-      card.on('pointerdown', () => {
-        ctx().platform.sfx.play('tap');
-        this.battle.selectSkill(opt.id);
-        this.redrawTop();
-        this.makeSkillButton();
-        drawCards();
+      options.forEach((opt, i) => {
+        const cx = W / 2 + (i - 1) * (cw + gap);
+        const card = this.add.container(cx, cy);
+        const bg = this.add.graphics();
+        card.add(bg);
+        if (opt.id === 'heart') {
+          const hg = this.add.graphics();
+          drawHeart(hg, 0, -28, 1.05, 1);
+          card.add(hg);
+        } else {
+          const icon = makeIcon(this, opt.id === 'reveal' ? 'star' : 'snow', 0, -28, 42, opt.col);
+          card.add(icon);
+        }
+        card.add(this.add.text(0, 14, opt.name, textStyle(22, PALETTE.ink)).setOrigin(0.5));
+        card.add(
+          this.add
+            .text(0, 44, opt.desc, textStyle(15, PALETTE.inkSoft, undefined, { wordWrap: { width: cw - 16 }, align: 'center' }))
+            .setOrigin(0.5),
+        );
+        const badge = this.add
+          .text(cw / 2 - 14, -ch / 2 + 12, '✓', textStyle(22, PALETTE.carrotDark))
+          .setOrigin(0.5);
+        card.add(badge);
+        card.setSize(cw, ch);
+        card.setInteractive({ useHandCursor: true });
+        card.on('pointerdown', () => {
+          ctx().platform.sfx.play('tap');
+          this.battle.selectSkill(opt.id);
+          this.redrawTop();
+          this.makeSkillButton();
+          drawCards();
+        });
+        cards.push({ id: opt.id, bg, badge });
+        layer.add(card);
       });
-      cards.push({ id: opt.id, bg, badge });
-      layer.add(card);
-    });
-    drawCards();
+      drawCards();
+    }
+
+    const start = () => {
+      this.closeOverlay();
+      this.running = true;
+    };
+    this.overlayConfirm = start;
 
     layer.add(
       makeButton(
@@ -1586,10 +1656,7 @@ export class BattleScene extends Phaser.Scene {
         240,
         76,
         '开始！',
-        () => {
-          this.closeOverlay();
-          this.running = true;
-        },
+        start,
         { fontSize: 36 },
       ),
     );
@@ -1605,6 +1672,12 @@ export class BattleScene extends Phaser.Scene {
     drawBoard(g, W / 2 - 220, H / 2 - 150, 440, 300, 26);
     layer.add(g);
     layer.add(this.add.text(W / 2, H / 2 - 96, '休息一下', textStyle(40)).setOrigin(0.5));
+    const resume = () => {
+      this.closeOverlay();
+      this.running = true;
+    };
+    this.overlayConfirm = resume;
+    this.overlayEscape = resume;
     layer.add(
       makeButton(
         this,
@@ -1613,10 +1686,7 @@ export class BattleScene extends Phaser.Scene {
         260,
         72,
         '继续',
-        () => {
-          this.closeOverlay();
-          this.running = true;
-        },
+        resume,
         { fontSize: 32 },
       ),
     );
@@ -1649,6 +1719,8 @@ export class BattleScene extends Phaser.Scene {
   private closeOverlay(): void {
     this.overlay?.destroy();
     this.overlay = undefined;
+    this.overlayConfirm = undefined;
+    this.overlayEscape = undefined;
   }
 
   private logSession(result: 'win' | 'lose' | 'quit', score = 0): void {
