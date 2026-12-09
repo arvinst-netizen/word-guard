@@ -5,6 +5,7 @@ import { FONT_EN, FONT_PLAIN, isPortrait, PALETTE, setupCamera, textStyle, viewH
 import { makeCastle } from '../ui/castle';
 import { makeIcon } from '../ui/icons';
 import { PetView } from '../ui/pet';
+import { makeButton } from '../ui/widgets';
 
 export class SplashScene extends Phaser.Scene {
   private leaving = false;
@@ -36,10 +37,50 @@ export class SplashScene extends Phaser.Scene {
 
     // Start Fairy Starlight musical fanfare & calm background music
     ctx().platform.music.setMood('calm');
-    ctx().platform.sfx.play('intro');
+    let heardIntro = !!ctx().platform.sfx.ready;
+    if (heardIntro) ctx().platform.sfx.play('intro');
 
-    // Tap anywhere to skip immediately
-    this.input.once('pointerdown', finish);
+    // Bottom-right dedicated skip button (always skips immediately)
+    let skipPressed = false;
+    makeButton(
+      this,
+      W - (portrait ? 78 : 82),
+      H - (portrait ? 54 : 38),
+      116,
+      44,
+      '跳过 ▸',
+      () => {
+        skipPressed = true;
+        finish();
+      },
+      { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 18 },
+    ).setDepth(60);
+
+    // Subtle hint text; first tap unlocks & plays intro fanfare if browser blocked autoplay
+    const hintText = this.add
+      .text(
+        W / 2,
+        H - (portrait ? 54 : 34),
+        heardIntro ? '轻点任意处跳过' : '轻点开启开场音效 · 右下角可跳过',
+        textStyle(18, PALETTE.inkSoft, FONT_PLAIN),
+      )
+      .setOrigin(0.5)
+      .setAlpha(0.75)
+      .setDepth(50);
+
+    let autoTimer = this.time.delayedCall(2850, finish);
+    this.input.on('pointerup', () => {
+      if (this.leaving || skipPressed) return;
+      if (!heardIntro) {
+        heardIntro = true;
+        ctx().platform.sfx.play('intro');
+        hintText.setText('音效已开启 · 再点一次跳过');
+        autoTimer.remove(false);
+        autoTimer = this.time.delayedCall(2000, finish);
+      } else {
+        finish();
+      }
+    });
 
     // 1. Warm dawn gradient sky
     const bg = this.add.graphics();
@@ -161,14 +202,7 @@ export class SplashScene extends Phaser.Scene {
       });
     });
 
-    // Subtle skip hint
-    this.add
-      .text(W / 2, H - (portrait ? 54 : 34), '轻点任意处跳过', textStyle(18, PALETTE.inkSoft, FONT_PLAIN))
-      .setOrigin(0.5)
-      .setAlpha(0.75)
-      .setDepth(50);
-
-    this.time.delayedCall(2850, finish);
+    // Animation sequence finishes automatically via autoTimer
   }
 
   private spawnTitleBlock(cx: number, cy: number, portrait: boolean): void {

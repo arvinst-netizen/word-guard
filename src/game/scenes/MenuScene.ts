@@ -4,7 +4,7 @@ import { getCourse, type RouteId } from '../../core/content/levels';
 import { wordById, WORDS } from '../../core/content/words';
 import { addDailyBonus, limitStatus, makeParentQuiz } from '../../core/parent';
 import { placementLabel } from '../../core/placement';
-import { continueTarget } from '../../core/progress';
+import { continueTarget, reviewCandidateCount } from '../../core/progress';
 import {
   CASTLE_NAMES,
   castleTier,
@@ -124,6 +124,8 @@ export class MenuScene extends Phaser.Scene {
 
     if (next) {
       const contLabel = lim.over ? '今天学够啦' : next.review ? '先复习' : '继续';
+      const dueCount = next.review ? reviewCandidateCount(engine, ctx().platform.now()) : 0;
+      const contSub = lim.over ? undefined : next.review ? `${dueCount} 个到期词待复习` : next.level.title;
       if (portrait) {
         const contBtn = makeButton(
           this,
@@ -133,7 +135,9 @@ export class MenuScene extends Phaser.Scene {
           92,
           contLabel,
           onContinue,
-          lim.over ? { fontSize: 36, fill: 0x8fc98f } : { fontSize: 42, icon: 'play' },
+          lim.over
+            ? { fontSize: 36, fill: 0x8fc98f }
+            : { fontSize: 34, icon: 'play', subtitle: contSub },
         );
         this.tweens.add({ targets: contBtn, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         makeButton(this, W / 2 - 104, btnY + 102, 196, 72, '剑桥版', () => goRoute('cambridge'), {
@@ -164,7 +168,9 @@ export class MenuScene extends Phaser.Scene {
           84,
           contLabel,
           onContinue,
-          lim.over ? { fontSize: 32, fill: 0x8fc98f } : { fontSize: 40, icon: 'play' },
+          lim.over
+            ? { fontSize: 32, fill: 0x8fc98f }
+            : { fontSize: 32, icon: 'play', subtitle: contSub },
         );
         this.tweens.add({ targets: contBtn, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         makeButton(this, W / 2 - 252, btnY, 180, 76, '剑桥版', () => goRoute('cambridge'), {

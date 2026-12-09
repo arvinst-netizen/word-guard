@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Battle, type BattleEvent } from '../src/core/battle/battle';
 import { LEVELS, dictationLevel, type LevelDef } from '../src/core/content/levels';
 import { WORD_LOOKALIKE, wordVisualGroup } from '../src/core/content/words';
+import { buildReviewLevel, reviewCandidateCount } from '../src/core/progress';
 import { LearningEngine, emptyLearnerData } from '../src/core/learning/engine';
 import { createRng } from '../src/core/rng';
 import { createBattleSession } from '../src/core/session';
@@ -162,5 +163,46 @@ describe('听写难度与易混词隔离', () => {
       }
     }
     expect(WORD_LOOKALIKE.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('拼写关使用提示一只技能：免费自动填入字母且不断连击', () => {
+    const spellLvl = LEVELS.find((l) => l.mode === 'spell')!;
+    const { battle } = makeBattle(spellLvl, 9);
+    battle.selectSkill('reveal');
+    const call = runUntilCall(battle);
+    const startProgress = call.progress;
+    battle.energy = 5;
+    battle.combo = 5;
+    battle.useSkill();
+    const events = battle.drainEvents();
+    const rev = events.find((e) => e.type === 'reveal');
+    expect(rev && rev.type === 'reveal' && (rev.filled ?? 0)).toBeGreaterThanOrEqual(1);
+    expect(battle.combo).toBeGreaterThanOrEqual(5);
+    if (battle.call) {
+      expect(battle.call.progress).toBeGreaterThan(startProgress);
+      expect(battle.call.wrongs).toBe(0);
+    } else {
+      expect(battle.answers.at(-1)).toEqual({ wordId: call.wordId, outcome: 'perfect' });
+    }
+  });
+
+  it('今日复习按阶段自适应难度，并纳入到期拼写词', () => {
+    const eStarter = new LearningEngine(emptyLearnerData(NOW));
+    const starterWords = ['apple', 'banana', 'pear', 'orange', 'grape', 'dog', 'cat', 'pig'];
+    for (const w of starterWords) eStarter.record(w, 'spell', 'missed', NOW - 1000);
+    expect(reviewCandidateCount(eStarter, NOW)).toBe(8);
+    const revStarter = buildReviewLevel(eStarter, NOW)!;
+    expect(revStarter).not.toBeNull();
+    expect(revStarter.hearts).toBe(4);
+    expect(revStarter.maxOnScreen).toBe(3);
+    expect(revStarter.crossSeconds).toBe(26);
+
+    const eKet = new LearningEngine(emptyLearnerData(NOW));
+    eKet.data.placement = { band: 4, course: 'ket', unit: 10, at: NOW };
+    for (const w of starterWords) eKet.record(w, 'recognize', 'missed', NOW - 1000);
+    const revKet = buildReviewLevel(eKet, NOW)!;
+    expect(revKet.hearts).toBe(3);
+    expect(revKet.maxOnScreen).toBe(4);
+    expect(revKet.crossSeconds).toBe(22);
   });
 });

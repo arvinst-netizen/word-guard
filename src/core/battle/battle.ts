@@ -87,7 +87,7 @@ export type BattleEvent =
     }
   | { type: 'flee'; monsterId: number }
   | { type: 'freeze'; seconds: number }
-  | { type: 'reveal'; monsterId: number; tileIndex?: number }
+  | { type: 'reveal'; monsterId: number; tileIndex?: number; filled?: number }
   | { type: 'enrage' }
   | { type: 'end'; result: 'win' | 'lose' };
 
@@ -218,11 +218,25 @@ export class Battle {
     if (this.startSkill === 'reveal') {
       const c = this.call!;
       c.revealed = true;
-      const tileIndex = this.mode === 'spell' ? this.nextTileIndex() : undefined;
+      if (this.mode === 'spell') {
+        let filled = 0;
+        for (let k = 0; k < 2 && c.progress < c.wordId.length; k++) {
+          const idx = this.nextTileIndex();
+          if (idx < 0) break;
+          c.tiles[idx].used = true;
+          c.progress = nextBlankIndex(c.blank, c.progress + 1);
+          filled++;
+        }
+        this.events.push({ type: 'reveal', monsterId: c.monsterId, filled });
+        if (c.progress >= c.wordId.length) {
+          const m = this.monsters.find((x) => x.id === c.monsterId);
+          if (m) this.resolveHit(m);
+        }
+        return;
+      }
       this.events.push({
         type: 'reveal',
         monsterId: c.monsterId,
-        tileIndex: tileIndex !== undefined && tileIndex >= 0 ? tileIndex : undefined,
       });
       return;
     }

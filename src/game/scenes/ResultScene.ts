@@ -162,7 +162,13 @@ export class ResultScene extends Phaser.Scene {
     const wrongWords = uniqueStrings(d.answers.filter((a) => a.outcome !== 'perfect').map((a) => a.wordId));
     let accStr = `一次就答对 ${perfect.length} / ${firstPass.length} 题`;
     if (win && d.stars < 3) {
-      accStr += d.stars === 1 ? ' · 一次答对的越多，星星越多' : ' · 再少错几个就能拿三颗星';
+      const acc = firstPass.length ? perfect.length / firstPass.length : 0;
+      const t2 = level.mode === 'spell' ? 0.6 : 0.85;
+      if (d.stars === 2 && acc >= t2 && d.hearts < 2) {
+        accStr += ' · 守住 2 颗心以上就能拿三颗星';
+      } else {
+        accStr += d.stars === 1 ? ' · 一次答对的越多，星星越多' : ' · 再少错几个就能拿三颗星';
+      }
     } else if (!win) {
       accStr += ' · 点错会扣心，想好了再点';
     }

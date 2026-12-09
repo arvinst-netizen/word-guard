@@ -177,7 +177,7 @@ class SystemSpeechAdapter implements SpeechAdapter {
   private starts = 0;
   private pendingTimer = 0;
   private holdTimer = 0;
-  private queued: string | null = null;
+  private queued: { text: string; rate?: number } | null = null;
   private queueTimer = 0;
   private busy = false;
 
@@ -249,13 +249,13 @@ class SystemSpeechAdapter implements SpeechAdapter {
     }, 3800);
   }
 
-  say(text: string, opts: { interrupt?: boolean } = {}): void {
+  say(text: string, opts: { interrupt?: boolean; rate?: number } = {}): void {
     if (!this.supported) return;
     const synth = window.speechSynthesis;
     const interrupt = opts.interrupt ?? true;
     try {
       if (this.busy && !interrupt) {
-        this.queued = text;
+        this.queued = { text, rate: opts.rate };
         window.clearTimeout(this.queueTimer);
         this.queueTimer = window.setTimeout(() => this.flushQueue(true), 3000);
         return;
@@ -274,8 +274,8 @@ class SystemSpeechAdapter implements SpeechAdapter {
       const alreadyDucked = this.bus.ducked;
       this.bus.setDucked(true);
       const delay = Math.max(wasSpeaking ? 120 : 0, alreadyDucked ? 0 : SystemSpeechAdapter.FADE_MS);
-      if (delay > 0) this.pendingTimer = window.setTimeout(() => this.speakNow(text), delay);
-      else this.speakNow(text);
+      if (delay > 0) this.pendingTimer = window.setTimeout(() => this.speakNow(text, opts.rate), delay);
+      else this.speakNow(text, opts.rate);
     } catch (err) {
       this.lastError = String(err);
     }
@@ -286,11 +286,11 @@ class SystemSpeechAdapter implements SpeechAdapter {
     const next = this.queued;
     this.queued = null;
     if (!next) return;
-    if (immediate) this.say(next, { interrupt: true });
-    else window.setTimeout(() => this.say(next, { interrupt: true }), 150);
+    if (immediate) this.say(next.text, { interrupt: true, rate: next.rate });
+    else window.setTimeout(() => this.say(next.text, { interrupt: true, rate: next.rate }), 150);
   }
 
-  private speakNow(text: string): void {
+  private speakNow(text: string, rate = 1): void {
     const synth = window.speechSynthesis;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'en-US';
@@ -298,7 +298,8 @@ class SystemSpeechAdapter implements SpeechAdapter {
       u.voice = this.voice;
       u.lang = this.voice.lang;
     }
-    u.rate = IS_IOS ? 0.85 : 0.8;
+    const mult = Math.max(0.5, Math.min(1.5, rate));
+    u.rate = (IS_IOS ? 0.85 : 0.8) * mult;
     u.pitch = 1.05;
     u.volume = 1;
 
@@ -355,7 +356,7 @@ class RecordedSpeechAdapter implements SpeechAdapter {
   private raw = new Map<string, Promise<ArrayBuffer>>();
   private decoded = new Map<string, Promise<AudioBuffer>>();
   private current: AudioBufferSourceNode | null = null;
-  private queued: string | null = null;
+  private queued: { text: string; rate?: number } | null = null;
   private playing = false;
   private holdTimer = 0;
   private starts = 0;
@@ -419,7 +420,7 @@ class RecordedSpeechAdapter implements SpeechAdapter {
     }
   }
 
-  say(text: string, opts: { interrupt?: boolean } = {}): void {
+  say(text: string, opts: { interrupt?: boolean; rate?: number } = {}): void {
     const ac = this.bus.ctx;
     if (!this.files?.[text] || !ac) {
       this.fallback.say(text, opts);
@@ -427,7 +428,7 @@ class RecordedSpeechAdapter implements SpeechAdapter {
     }
     const interrupt = opts.interrupt ?? true;
     if (this.playing && !interrupt) {
-      this.queued = text;
+      this.queued = { text, rate: opts.rate };
       return;
     }
     this.queued = null;
@@ -440,10 +441,10 @@ class RecordedSpeechAdapter implements SpeechAdapter {
       }
       this.current = null;
     }
-    this.play(text);
+    this.play(text, opts.rate);
   }
 
-  private play(text: string): void {
+  private play(text: string, rate = 1): void {
     const ac = this.bus.ctx!;
     this.playing = true;
     window.clearTimeout(this.holdTimer);
@@ -455,6 +456,7 @@ class RecordedSpeechAdapter implements SpeechAdapter {
         if (!this.playing) return;
         const src = ac.createBufferSource();
         src.buffer = buf;
+        src.playbackRate.value = Math.max(0.5, Math.min(1.5, rate));
         src.connect(this.bus.sfx);
         src.start(ac.currentTime + (alreadyDucked ? 0.02 : DUCK_FADE_SEC));
         this.current = src;
@@ -469,7 +471,7 @@ class RecordedSpeechAdapter implements SpeechAdapter {
       .catch(() => {
         this.playing = false;
         this.bus.setDucked(false, false);
-        this.fallback.say(text);
+        this.fallback.say(text, { rate });
       });
   }
 
@@ -477,7 +479,7 @@ class RecordedSpeechAdapter implements SpeechAdapter {
     const next = this.queued;
     this.queued = null;
     if (next) {
-      window.setTimeout(() => this.play(next), 150);
+      window.setTimeout(() => this.play(next.text, next.rate), 150);
     } else {
       this.playing = false;
       this.holdTimer = window.setTimeout(() => {
@@ -506,6 +508,10 @@ class WebSfxAdapter implements SfxAdapter {
 
   constructor(bus: AudioBus) {
     this.bus = bus;
+  }
+
+  get ready(): boolean {
+    return !!this.bus.ctx && this.bus.ctx.state === 'running';
   }
 
   private playFairyIntro(ac: AudioContext): void {

@@ -12,6 +12,7 @@ export interface ButtonOptions {
   radius?: number;
   disabled?: boolean;
   icon?: IconName;
+  subtitle?: string;
 }
 
 export function makeButton(
@@ -39,6 +40,16 @@ export function makeButton(
 
   c.add([g, text]);
 
+  let subText: Phaser.GameObjects.Text | undefined;
+  if (opts.subtitle) {
+    subText = scene.add
+      .text(0, 0, opts.subtitle, textStyle(15, opts.textColor ?? PALETTE.white))
+      .setOrigin(0.5)
+      .setAlpha(0.92);
+    if (subText.width > w - 26) subText.setScale((w - 26) / subText.width);
+    c.add(subText);
+  }
+
   let iconObj: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics | undefined;
   if (opts.icon) {
     const totalW = iconSize + 6 + text.displayWidth;
@@ -58,8 +69,10 @@ export function makeButton(
     g.strokeRoundedRect(-w / 2, -h / 2 + dy, w, h, radius);
     g.fillStyle(0xffffff, opts.disabled ? 0.1 : 0.28);
     g.fillRoundedRect(-w / 2 + 10, -h / 2 + dy + 7, w - 20, Math.max(6, h * 0.18), Math.max(3, radius / 2));
-    text.setY(dy);
-    iconObj?.setY(dy);
+    const mainY = subText ? dy - 11 : dy;
+    text.setY(mainY);
+    iconObj?.setY(mainY);
+    subText?.setY(dy + 22);
   };
 
   draw(false);

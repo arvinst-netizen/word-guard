@@ -88,6 +88,7 @@ export class BattleScene extends Phaser.Scene {
   private overlayConfirm?: () => void;
   private overlayEscape?: () => void;
   private onKeyDown?: (e: KeyboardEvent) => void;
+  private lastManualSay?: { wordId: string; at: number; slow: boolean };
   private scoreText!: Phaser.GameObjects.Text;
   private comboText!: Phaser.GameObjects.Text;
   private chanceG?: Phaser.GameObjects.Graphics;
@@ -143,6 +144,7 @@ export class BattleScene extends Phaser.Scene {
     this.overlayEscape = undefined;
     this.card = undefined;
     this.closeCard = undefined;
+    this.lastManualSay = undefined;
     this.introduced = new Set();
     this.hpPulsing = false;
     this.boss = undefined;
@@ -211,7 +213,7 @@ export class BattleScene extends Phaser.Scene {
       }
       if (e.key === ' ') {
         e.preventDefault();
-        this.sayCurrent(true);
+        this.sayCurrent(true, true);
         return;
       }
       if (this.battle.mode === 'spell' && this.battle.call && /^[a-zA-Z]$/.test(e.key)) {
@@ -552,7 +554,7 @@ export class BattleScene extends Phaser.Scene {
     this.refreshSkill();
   }
 
-  private revealFx(monsterId: number, tileIndex?: number): void {
+  private revealFx(monsterId: number, tileIndex?: number, filled?: number): void {
     const { field, W } = this.L;
     ctx().platform.sfx.play('streak', 1.4);
     ctx().platform.haptic?.(45);
@@ -561,12 +563,18 @@ export class BattleScene extends Phaser.Scene {
     if (view) {
       this.tweens.add({ targets: view, scale: 1.12, duration: 150, yoyo: true, repeat: 2 });
     }
-    if (tileIndex !== undefined) {
-      const tile = this.tiles[tileIndex];
-      if (tile) this.tweens.add({ targets: tile, scale: 1.22, duration: 150, yoyo: true, repeat: 3 });
+    if (filled && filled > 0) {
+      this.renderPanel();
+      this.sayCurrent();
+      this.floatText(W / 2, field.y + field.h * 0.4, `技能！免费填好 ${filled} 个字母`, 0xd98218, 34, 950);
+    } else {
+      if (tileIndex !== undefined) {
+        const tile = this.tiles[tileIndex];
+        if (tile) this.tweens.add({ targets: tile, scale: 1.22, duration: 150, yoyo: true, repeat: 3 });
+      }
+      this.sayCurrent();
+      this.floatText(W / 2, field.y + field.h * 0.4, '提示！就是它', 0xd98218, 40, 850);
     }
-    this.sayCurrent();
-    this.floatText(W / 2, field.y + field.h * 0.4, '提示！就是它', 0xd98218, 40, 850);
     this.refreshSkill();
   }
 
@@ -867,7 +875,7 @@ export class BattleScene extends Phaser.Scene {
       const sz = portrait ? 96 : 84;
       const sx = panel.x + 24 + sz / 2;
       const sy = portrait ? panel.y + 26 + sz / 2 : panel.y + panel.h / 2 - 12;
-      this.panel.add(makeSpeakerButton(this, sx, sy, sz, () => this.sayCurrent()));
+      this.panel.add(makeSpeakerButton(this, sx, sy, sz, () => this.sayCurrent(true, true)));
       this.panel.add(this.add.text(sx, sy + sz / 2 + 14, '再听一遍', textStyle(16, PALETTE.inkSoft)).setOrigin(0.5));
     }
 
@@ -963,7 +971,7 @@ export class BattleScene extends Phaser.Scene {
     const clueY = portrait ? panel.y + 74 : panel.y + 34;
 
     if (this.level.dictation && ctx().platform.speech.available) {
-      this.panel.add(makeSpeakerButton(this, clueX, clueY, portrait ? 84 : 60, () => this.sayCurrent(true)));
+      this.panel.add(makeSpeakerButton(this, clueX, clueY, portrait ? 84 : 60, () => this.sayCurrent(true, true)));
     } else {
       const clue = w.picture
         ? makePicture(this, clueX, clueY, w.picture, portrait ? 64 : 40)
@@ -1075,9 +1083,21 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: bar, scaleX: 0, duration: seconds * 1000 });
   }
 
-  private sayCurrent(interrupt = true): void {
+  private sayCurrent(interrupt = true, allowSlow = false): void {
     const call = this.battle.call;
-    if (call) ctx().platform.speech.say(wordById(call.wordId).en, { interrupt });
+    if (!call) return;
+    let rate = 1;
+    if (allowSlow) {
+      const now = this.time.now;
+      const prev = this.lastManualSay;
+      const slow = !!prev && prev.wordId === call.wordId && now - prev.at < 3500 && !prev.slow;
+      this.lastManualSay = { wordId: call.wordId, at: now, slow };
+      if (slow) {
+        rate = 0.78;
+        this.floatText(this.L.W / 2, this.L.panel.y - 14, '慢速重听 0.8×', 0x4b74c9, 22, 900);
+      }
+    }
+    ctx().platform.speech.say(wordById(call.wordId).en, { interrupt, rate });
   }
 
   private handle(ev: BattleEvent): void {
@@ -1214,7 +1234,7 @@ export class BattleScene extends Phaser.Scene {
         this.freezeFx(ev.seconds);
         break;
       case 'reveal':
-        this.revealFx(ev.monsterId, ev.tileIndex);
+        this.revealFx(ev.monsterId, ev.tileIndex, ev.filled);
         break;
       case 'enrage':
         this.bossEnrage();
@@ -1583,7 +1603,7 @@ export class BattleScene extends Phaser.Scene {
 
       const options: { id: StartSkill; name: string; desc: string; col: number }[] = [
         { id: 'freeze', name: '冰冻', desc: '5连对停怪6秒', col: 0x48b8f2 },
-        { id: 'reveal', name: '提示一只', desc: '5连对免费标答案', col: 0xf5a623 },
+        { id: 'reveal', name: '提示一只', desc: this.level.mode === 'spell' ? '5连对免费填字母' : '5连对免费标答案', col: 0xf5a623 },
         { id: 'heart', name: '多一颗心', desc: '开局血量 +1', col: 0xe85d5d },
       ];
       const gap = 14;

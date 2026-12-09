@@ -24,6 +24,7 @@ import {
   viewH,
   viewW,
 } from '../theme';
+import { openTextDialog } from '../ui/dialog';
 import { makeIcon } from '../ui/icons';
 import { makeButton, makePicture } from '../ui/widgets';
 
@@ -35,11 +36,21 @@ const MASTERY_BADGE: Record<Mastery, [string, number]> = {
 };
 
 const PAGE_KEY = 'wordbook:page';
-const SEEN_KEY = 'wordbook:seenOnly';
+const FILTER_KEY = 'wordbook:filter';
+const QUERY_KEY = 'wordbook:query';
 const THEME_KEY = 'wordbook:theme';
 const PAGE_SIZE = 32;
 
 type BookView = 'shelf' | 'all' | AlbumThemeId;
+type BookFilter = 'all' | 'seen' | 'weak';
+
+const FILTER_LABELS: Record<BookFilter, string> = {
+  all: '筛选：全部',
+  seen: '筛选：学过的',
+  weak: '筛选：常错/待复习',
+};
+
+const FILTER_ORDER: BookFilter[] = ['all', 'seen', 'weak'];
 
 export class WordBookScene extends Phaser.Scene {
   private confirmReset = false;
@@ -79,37 +90,69 @@ export class WordBookScene extends Phaser.Scene {
 
     makeButton(
       this,
-      W - (portrait ? 108 : 118),
+      W - (portrait ? 96 : 108),
       topY,
-      180,
+      portrait ? 150 : 170,
       50,
       '看全部词',
       () => {
         this.registry.set(THEME_KEY, 'all');
+        this.registry.set(FILTER_KEY, 'all');
+        this.registry.set(QUERY_KEY, '');
         this.registry.set(PAGE_KEY, 0);
         this.scene.restart();
       },
       { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 20 },
     );
 
+    const now = ctx().platform.now();
+    const weakCount = BOOK_ENTRIES.filter(({ w }) => this.isWeakOrDue(w.id, now)).length;
     const col = collectionCounts(engine);
     this.add
       .text(
         W / 2,
-        portrait ? 114 : 86,
+        portrait ? 108 : 80,
         `共 10 个主题分册 · 已收集 ${col.lit} / ${BOOK_ENTRIES.length} 张 · 金卡 ${col.gold} 张`,
         textStyle(20, PALETTE.inkSoft),
       )
       .setOrigin(0.5);
 
+    const barY = portrait ? 148 : 114;
+    makeButton(
+      this,
+      W / 2 - (portrait ? 112 : 120),
+      barY,
+      portrait ? 210 : 220,
+      44,
+      `常错 / 待复习（${weakCount}）`,
+      () => {
+        this.registry.set(THEME_KEY, 'all');
+        this.registry.set(FILTER_KEY, 'weak');
+        this.registry.set(QUERY_KEY, '');
+        this.registry.set(PAGE_KEY, 0);
+        this.scene.restart();
+      },
+      { fill: weakCount > 0 ? 0xffe4cc : PALETTE.board, textColor: PALETTE.ink, fontSize: 18 },
+    );
+    makeButton(
+      this,
+      W / 2 + (portrait ? 112 : 120),
+      barY,
+      portrait ? 180 : 190,
+      44,
+      '搜索单词',
+      () => this.openSearch(true),
+      { fill: 0xe8f3ff, textColor: PALETTE.ink, fontSize: 18 },
+    );
+
     const cols = portrait ? 2 : 5;
     const cw = portrait ? 320 : 230;
-    const ch = portrait ? 148 : 210;
+    const ch = portrait ? 138 : 194;
     const gapX = portrait ? 18 : 16;
-    const gapY = portrait ? 16 : 18;
+    const gapY = portrait ? 14 : 14;
     const gridW = cols * cw + (cols - 1) * gapX;
     const x0 = (W - gridW) / 2;
-    const y0 = portrait ? 152 : 124;
+    const y0 = portrait ? 184 : 148;
 
     ALBUM_THEMES.forEach((t, idx) => {
       const colIdx = idx % cols;
@@ -183,6 +226,7 @@ export class WordBookScene extends Phaser.Scene {
       card.on('pointerdown', () => {
         ctx().platform.sfx.play('tap');
         this.registry.set(THEME_KEY, t.id);
+        this.registry.set(QUERY_KEY, '');
         this.registry.set(PAGE_KEY, 0);
         this.scene.restart();
       });
@@ -239,21 +283,46 @@ export class WordBookScene extends Phaser.Scene {
       )
       .setOrigin(0.5);
 
-    const seenOnly = this.registry.get(SEEN_KEY) === true;
-    const filtered = seenOnly
-      ? volumeEntries.filter(({ w }) => engine.mastery(w.id, 'recognize') !== 'new')
-      : volumeEntries;
+    const now = ctx().platform.now();
+    const filter = ((this.registry.get(FILTER_KEY) as BookFilter | undefined) ?? 'all') as BookFilter;
+    const query = ((this.registry.get(QUERY_KEY) as string | undefined) ?? '').trim();
+    const qLower = query.toLowerCase();
+
+    let filtered = volumeEntries;
+    if (filter === 'seen') {
+      filtered = filtered.filter(
+        ({ w }) => engine.mastery(w.id, 'recognize') !== 'new' || engine.mastery(w.id, 'spell') !== 'new',
+      );
+    } else if (filter === 'weak') {
+      filtered = filtered
+        .filter(({ w }) => this.isWeakOrDue(w.id, now))
+        .sort((a, b) => this.weakScore(b.w.id) - this.weakScore(a.w.id));
+    }
+    if (qLower) {
+      filtered = filtered.filter(
+        ({ w }) => w.en.toLowerCase().includes(qLower) || w.zh.includes(query),
+      );
+    }
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const page = Math.min(totalPages - 1, Math.max(0, (this.registry.get(PAGE_KEY) as number | undefined) ?? 0));
     this.registry.set(PAGE_KEY, page);
 
     const slice = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
     const navY = portrait ? 160 : 124;
+    const emptyMsg = qLower
+      ? `没找到包含"${query}"的词`
+      : filter === 'weak'
+        ? '目前没有常错或待复习的词，继续保持！'
+        : '这一册还没有学过的词';
     const rangeLabel = slice.length
-      ? slice[0].from === slice[slice.length - 1].from
-        ? slice[0].from
-        : `${slice[0].from} – ${slice[slice.length - 1].from}`
-      : '这一册还没有学过的词';
+      ? qLower
+        ? `搜索"${query}"：共 ${filtered.length} 个`
+        : filter === 'weak'
+          ? `常错 / 待复习：共 ${filtered.length} 个`
+          : slice[0].from === slice[slice.length - 1].from
+            ? slice[0].from
+            : `${slice[0].from} – ${slice[slice.length - 1].from}`
+      : emptyMsg;
     const litOnPage = slice.filter(({ w }) => wordCardState(engine, w.id) !== 'none').length;
     const navText = this.add
       .text(W / 2, navY, `${rangeLabel}   第 ${page + 1} / ${totalPages} 页 · 本页 ${litOnPage}/${slice.length}`, textStyle(20, PALETTE.ink))
@@ -278,17 +347,36 @@ export class WordBookScene extends Phaser.Scene {
     });
     makeButton(
       this,
-      W - (portrait ? 110 : 120),
+      W - (portrait ? 100 : 108),
       topY,
-      190,
+      portrait ? 176 : 186,
       50,
-      seenOnly ? '看本册全部' : '只看学过的',
+      FILTER_LABELS[filter],
       () => {
-        this.registry.set(SEEN_KEY, !seenOnly);
+        const next = FILTER_ORDER[(FILTER_ORDER.indexOf(filter) + 1) % FILTER_ORDER.length];
+        this.registry.set(FILTER_KEY, next);
         this.registry.set(PAGE_KEY, 0);
         this.scene.restart();
       },
-      { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 20 },
+      { fill: filter === 'weak' ? 0xffe4cc : PALETTE.board, textColor: PALETTE.ink, fontSize: 18 },
+    );
+    makeButton(
+      this,
+      W - (portrait ? 236 : 254),
+      topY,
+      86,
+      50,
+      query ? '清搜索' : '搜词',
+      () => {
+        if (query) {
+          this.registry.set(QUERY_KEY, '');
+          this.registry.set(PAGE_KEY, 0);
+          this.scene.restart();
+        } else {
+          this.openSearch(false);
+        }
+      },
+      { fill: query ? 0xffd6d6 : 0xe8f3ff, textColor: PALETTE.ink, fontSize: 18 },
     );
 
     const cols = portrait ? 4 : 8;
@@ -375,6 +463,53 @@ export class WordBookScene extends Phaser.Scene {
     const rows = Math.ceil(slice.length / cols);
     y0 = y0 + rows * (ch + gap) + 6;
     this.renderFooter(W, H, portrait, x0, gridW, y0);
+  }
+
+  private isWeakOrDue(wordId: string, now: number): boolean {
+    const engine = ctx().engine;
+    const rec = engine.stat(wordId, 'recognize');
+    const spl = engine.stat(wordId, 'spell');
+    return (
+      (!!rec && (rec.missed > 0 || now >= rec.due)) ||
+      (!!spl && (spl.missed > 0 || now >= spl.due))
+    );
+  }
+
+  private weakScore(wordId: string): number {
+    const engine = ctx().engine;
+    const rec = engine.stat(wordId, 'recognize');
+    const spl = engine.stat(wordId, 'spell');
+    const missed = (rec?.missed ?? 0) + (spl?.missed ?? 0);
+    const minBox = Math.min(rec?.box ?? 5, spl?.box ?? 5);
+    return missed * 10 + (5 - minBox);
+  }
+
+  private openSearch(fromShelf: boolean): void {
+    const current = (this.registry.get(QUERY_KEY) as string | undefined) ?? '';
+    openTextDialog({
+      title: '搜索单词',
+      message: '输入英文或中文意思，快速找到对应单词卡并点读发音',
+      text: current,
+      readOnly: false,
+      short: true,
+      placeholder: '例如 apple 或 苹果',
+      buttons: [
+        {
+          label: '搜索',
+          primary: true,
+          onClick: (val) => {
+            const q = val.trim();
+            if (fromShelf) {
+              this.registry.set(THEME_KEY, 'all');
+              this.registry.set(FILTER_KEY, 'all');
+            }
+            this.registry.set(QUERY_KEY, q);
+            this.registry.set(PAGE_KEY, 0);
+            this.scene.restart();
+          },
+        },
+      ],
+    });
   }
 
   private renderFooter(W: number, H: number, portrait: boolean, x0: number, gridW: number, y0: number): void {

@@ -74,16 +74,71 @@ export function activeChapterIndex(engine: LearningEngine, route: RouteId = 'cam
   );
 }
 
-export function buildReviewLevel(engine: LearningEngine, now: number): LevelDef | null {
+function dueReviewEntries(engine: LearningEngine, now: number): { id: string; box: number; due: number }[] {
   const seen = new Set(engine.seenWordIds());
-  const due = WORDS.filter((w) => seen.has(w.id))
-    .map((w) => ({ id: w.id, s: engine.stat(w.id, 'recognize') }))
-    .filter((x): x is { id: string; s: NonNullable<typeof x.s> } => !!x.s && now >= x.s.due)
-    .sort((a, b) => a.s.box - b.s.box || a.s.due - b.s.due)
-    .map((x) => x.id);
+  const out: { id: string; box: number; due: number }[] = [];
+  for (const w of WORDS) {
+    if (!seen.has(w.id)) continue;
+    const rec = engine.stat(w.id, 'recognize');
+    const spl = engine.stat(w.id, 'spell');
+    const recDue = !!rec && now >= rec.due;
+    const splDue = !!spl && now >= spl.due;
+    if (!recDue && !splDue) continue;
+    const box = Math.min(recDue ? rec.box : 99, splDue ? spl.box : 99);
+    const due = Math.min(recDue ? rec.due : Infinity, splDue ? spl.due : Infinity);
+    out.push({ id: w.id, box, due });
+  }
+  out.sort((a, b) => a.box - b.box || a.due - b.due);
+  return out;
+}
+
+function reviewDifficulty(engine: LearningEngine): {
+  hearts: number;
+  maxOnScreen: number;
+  crossSeconds: number;
+  spawnGap: [number, number];
+  minMonsters: number;
+  maxMonsters: number;
+} {
+  let courseId: string | undefined;
+  const sessions = engine.data.sessions ?? [];
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    try {
+      const lvl = getLevel(sessions[i].level);
+      if (lvl.unit !== undefined) {
+        courseId = lvl.course;
+        break;
+      }
+    } catch {
+      // ignore obsolete level id
+    }
+  }
+  if (!courseId && engine.data.placement?.course) {
+    courseId = engine.data.placement.course;
+  }
+  if (courseId) {
+    try {
+      const course = getCourse(courseId);
+      if (course.hearts >= 4) {
+        return { hearts: 4, maxOnScreen: 3, crossSeconds: 26, spawnGap: [2.8, 4.2], minMonsters: 8, maxMonsters: 12 };
+      }
+      if (course.stages.some((s) => s.blanks)) {
+        return { hearts: 3, maxOnScreen: 4, crossSeconds: 24, spawnGap: [2.6, 3.8], minMonsters: 10, maxMonsters: 14 };
+      }
+      return { hearts: 3, maxOnScreen: 4, crossSeconds: 22, spawnGap: [2.6, 3.8], minMonsters: 10, maxMonsters: 14 };
+    } catch {
+      // fall back to starter-friendly pacing
+    }
+  }
+  return { hearts: 4, maxOnScreen: 3, crossSeconds: 26, spawnGap: [2.8, 4.2], minMonsters: 8, maxMonsters: 12 };
+}
+
+export function buildReviewLevel(engine: LearningEngine, now: number): LevelDef | null {
+  const due = dueReviewEntries(engine, now).map((x) => x.id);
 
   if (due.length < MIN_REVIEW_WORDS) return null;
 
+  const diff = reviewDifficulty(engine);
   const lvl: LevelDef = {
     id: REVIEW_LEVEL_ID,
     course: 'review',
@@ -94,10 +149,11 @@ export function buildReviewLevel(engine: LearningEngine, now: number): LevelDef 
     tip: '这些词该复习了，最容易忘的先来！',
     mode: 'listen',
     showText: false,
-    monsters: Math.min(14, Math.max(10, due.length)),
-    maxOnScreen: 4,
-    crossSeconds: 22,
-    spawnGap: [2.6, 3.8],
+    hearts: diff.hearts,
+    monsters: Math.min(diff.maxMonsters, Math.max(diff.minMonsters, due.length)),
+    maxOnScreen: diff.maxOnScreen,
+    crossSeconds: diff.crossSeconds,
+    spawnGap: diff.spawnGap,
     wordIds: due.slice(0, 30),
   };
   registerTempLevel(lvl);
@@ -105,7 +161,7 @@ export function buildReviewLevel(engine: LearningEngine, now: number): LevelDef 
 }
 
 export function reviewCandidateCount(engine: LearningEngine, now: number): number {
-  return engine.dueWordIds('recognize', now).length;
+  return dueReviewEntries(engine, now).length;
 }
 
 export function continueTarget(

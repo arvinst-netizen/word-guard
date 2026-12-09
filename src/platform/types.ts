@@ -7,7 +7,7 @@ export interface StorageAdapter {
 export interface SpeechAdapter {
   readonly available: boolean;
   has?(text: string): boolean;
-  say(text: string, opts?: { interrupt?: boolean }): void;
+  say(text: string, opts?: { interrupt?: boolean; rate?: number }): void;
   prefetch?(texts: string[]): void;
   primeInGesture?(): void;
   test?(text: string, cb: (ok: boolean, detail: string) => void): void;
@@ -34,6 +34,7 @@ export type SfxName =
 
 export interface SfxAdapter {
   muted: boolean;
+  readonly ready?: boolean;
   play(name: SfxName, pitch?: number): void;
 }
 
