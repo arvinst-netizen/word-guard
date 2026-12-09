@@ -114,6 +114,7 @@ export class BattleScene extends Phaser.Scene {
   private overlay?: Phaser.GameObjects.Container;
   private resumeData?: { battle: Battle };
   private hpPulsing = false;
+  private dangerGlow?: Phaser.GameObjects.Graphics;
 
   constructor() {
     super('battle');
@@ -147,6 +148,7 @@ export class BattleScene extends Phaser.Scene {
     this.lastManualSay = undefined;
     this.introduced = new Set();
     this.hpPulsing = false;
+    this.dangerGlow = undefined;
     this.boss = undefined;
     this.skillBtn = undefined;
     this.skillG = undefined;
@@ -216,6 +218,17 @@ export class BattleScene extends Phaser.Scene {
         this.sayCurrent(true, true);
         return;
       }
+      if (e.key === 'Tab' && this.battle.mode === 'spell' && this.battle.canHint) {
+        e.preventDefault();
+        this.battle.hint();
+        return;
+      }
+      if ((e.key === 'Shift' || e.key === '1') && this.battle.skillReady) {
+        e.preventDefault();
+        this.battle.useSkill();
+        this.skillUses++;
+        return;
+      }
       if (this.battle.mode === 'spell' && this.battle.call && /^[a-zA-Z]$/.test(e.key)) {
         const ch = e.key.toLowerCase();
         const idx = this.battle.call.tiles.findIndex((t) => !t.used && t.ch === ch);
@@ -270,12 +283,34 @@ export class BattleScene extends Phaser.Scene {
   private updateMusic(): void {
     const danger = this.battle.monsters.some((m) => !m.decoy && m.x < 0.35);
     ctx().platform.music.setMood(danger ? 'danger' : 'battle');
+    if (this.dangerGlow) {
+      const urgent = this.battle.monsters.some((m) => !m.decoy && m.x < 0.28);
+      if (urgent) {
+        this.dangerGlow.setAlpha(0.18 + Math.abs(Math.sin(this.time.now / 220)) * 0.28);
+      } else if (this.dangerGlow.alpha > 0) {
+        this.dangerGlow.setAlpha(Math.max(0, this.dangerGlow.alpha - 0.04));
+      }
+    }
   }
 
   private drawField(): void {
     const { field, base, portrait } = this.L;
     const theme = this.fieldTheme();
     drawBackdrop(this, { sky: false, theme });
+
+    const glow = this.add.graphics().setDepth(18).setAlpha(0);
+    if (portrait) {
+      glow.fillStyle(PALETTE.bad, 0.34);
+      glow.fillRect(field.x, field.y + field.h - 22, field.w, 22);
+      glow.fillStyle(PALETTE.bad, 0.16);
+      glow.fillRect(field.x, field.y + field.h - 48, field.w, 26);
+    } else {
+      glow.fillStyle(PALETTE.bad, 0.34);
+      glow.fillRect(field.x, field.y, 24, field.h);
+      glow.fillStyle(PALETTE.bad, 0.16);
+      glow.fillRect(field.x + 24, field.y, 30, field.h);
+    }
+    this.dangerGlow = glow;
 
     const g = this.add.graphics();
     for (let i = 0; i < 4; i++) {

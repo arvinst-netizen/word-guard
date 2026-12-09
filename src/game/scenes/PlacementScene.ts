@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { chaptersForRoute, getCourse } from '../../core/content/levels';
 import { wordById } from '../../core/content/words';
-import { PlacementTest } from '../../core/placement';
+import { applyPlacementAnswers, PlacementTest } from '../../core/placement';
 import { createRng } from '../../core/rng';
 import { track } from '../analytics';
 import { ctx } from '../context';
@@ -133,7 +133,6 @@ export class PlacementScene extends Phaser.Scene {
     this.busy = true;
     const item = this.test.current;
     const ans = this.test.answer(choice);
-    ctx().engine.record(item.wordId, 'recognize', ans.correct ? 'perfect' : 'missed', ctx().platform.now());
     ctx().platform.sfx.play(ans.correct ? 'correct' : 'wrong');
 
     const outline = (idx: number, color: number) => {
@@ -160,6 +159,7 @@ export class PlacementScene extends Phaser.Scene {
     const H = viewH(this);
     const c = ctx();
     const res = this.test.result(c.platform.now());
+    applyPlacementAnswers(c.engine, this.test.answers, res.band, res.at);
 
     c.engine.data.placement = { band: res.band, course: res.course, unit: res.unit, at: res.at };
     track('placement_done', { band: res.band, course: res.course, unit: res.unit + 1 });

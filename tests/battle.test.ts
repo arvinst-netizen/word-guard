@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Battle, type BattleEvent } from '../src/core/battle/battle';
 import { LEVELS, dictationLevel, type LevelDef } from '../src/core/content/levels';
 import { WORD_LOOKALIKE, wordVisualGroup } from '../src/core/content/words';
-import { buildReviewLevel, reviewCandidateCount } from '../src/core/progress';
+import { applyPlacementAnswers, type PlacementAnswer } from '../src/core/placement';
+import { buildReviewLevel, buildWeakWordsLevel, reviewCandidateCount } from '../src/core/progress';
 import { LearningEngine, emptyLearnerData } from '../src/core/learning/engine';
 import { createRng } from '../src/core/rng';
 import { createBattleSession } from '../src/core/session';
@@ -204,5 +205,33 @@ describe('听写难度与易混词隔离', () => {
     expect(revKet.hearts).toBe(3);
     expect(revKet.maxOnScreen).toBe(4);
     expect(revKet.crossSeconds).toBe(22);
+  });
+
+  it('水平测试只记录不高于最终段位的错词，超纲探测词不污染复习池', () => {
+    const e = new LearningEngine(emptyLearnerData(NOW));
+    const mkAns = (wordId: string, band: number, correct: boolean): PlacementAnswer => ({
+      item: { wordId, band, options: ['a', 'b', 'c', 'd'], answer: 0 },
+      choice: correct ? 0 : null,
+      correct,
+    });
+    applyPlacementAnswers(
+      e,
+      [mkAns('apple', 0, true), mkAns('banana', 0, false), mkAns('ability', 4, false), mkAns('achieve', 7, false)],
+      0,
+      NOW,
+    );
+    expect(e.stat('apple', 'recognize')?.box).toBe(1);
+    expect(e.stat('banana', 'recognize')?.missed).toBe(1);
+    expect(e.stat('ability', 'recognize')).toBeUndefined();
+    expect(e.stat('achieve', 'recognize')).toBeUndefined();
+  });
+
+  it('常错词专练关卡满 4 词可生成且自适应低龄难度', () => {
+    const e = new LearningEngine(emptyLearnerData(NOW));
+    expect(buildWeakWordsLevel(e, ['apple', 'cat', 'dog'])).toBeNull();
+    const lvl = buildWeakWordsLevel(e, ['apple', 'cat', 'dog', 'bird', 'apple'])!;
+    expect(lvl).not.toBeNull();
+    expect(lvl.wordIds).toEqual(['apple', 'cat', 'dog', 'bird']);
+    expect(lvl.hearts).toBe(4);
   });
 });

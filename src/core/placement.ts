@@ -2,6 +2,7 @@ import { KET_UNITS } from './content/ket';
 import { getCourse } from './content/levels';
 import { PET_UNITS } from './content/pet';
 import { wordById } from './content/words';
+import type { LearningEngine } from './learning/engine';
 import { shuffle, type Rng } from './rng';
 
 const START_BAND = 1;
@@ -162,5 +163,20 @@ export class PlacementTest {
     }
     const options = shuffle([correct, ...distractors], this.rng);
     return { wordId, band, options, answer: options.indexOf(correct) };
+  }
+}
+
+export function applyPlacementAnswers(
+  engine: LearningEngine,
+  answers: PlacementAnswer[],
+  finalBand: number,
+  now: number,
+): void {
+  for (const ans of answers) {
+    if (ans.correct) {
+      engine.record(ans.item.wordId, 'recognize', 'perfect', now);
+    } else if (ans.item.band <= finalBand) {
+      engine.record(ans.item.wordId, 'recognize', 'missed', now);
+    }
   }
 }

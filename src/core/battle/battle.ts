@@ -735,10 +735,59 @@ export class Battle {
     const rng = this.deps.rng;
     const needed = word.split('').filter((_, i) => blank[i]);
     const extraTarget = Math.max(needed.length <= 2 ? 3 : 2, 7 - needed.length);
-    const distractors = shuffle(
-      'abcdefghijklmnopqrstuvwxyz'.split('').filter((c) => !needed.includes(c)),
+    const extraCount = Math.max(0, Math.min(extraTarget, 9 - needed.length));
+    const neededSet = new Set(needed);
+    const confusableMap: Readonly<Record<string, string>> = {
+      a: 'eio',
+      e: 'aiy',
+      i: 'eyl',
+      o: 'au',
+      u: 'oa',
+      b: 'dp',
+      d: 'bp',
+      p: 'bd',
+      m: 'nw',
+      n: 'mr',
+      c: 'ks',
+      k: 'cg',
+      s: 'cz',
+      f: 'vp',
+      v: 'fw',
+      g: 'jk',
+      j: 'gy',
+      l: 'ir',
+      r: 'nl',
+      t: 'df',
+      w: 'vm',
+    };
+    const confusablePool = shuffle(
+      [
+        ...new Set(
+          needed.flatMap((c) => (confusableMap[c] ?? '').split('')).filter((c) => c && !neededSet.has(c)),
+        ),
+      ],
       rng,
-    ).slice(0, Math.max(0, Math.min(extraTarget, 9 - needed.length)));
+    );
+    const gentle = this.level.blanks !== undefined && this.level.blanks < 0.5;
+    const confusableLimit = gentle ? Math.min(1, extraCount) : Math.ceil(extraCount / 2);
+    const distractors: string[] = confusablePool.slice(0, confusableLimit);
+    const usedDist = new Set([...neededSet, ...distractors]);
+    const commonPool = shuffle(
+      'etaoinshrdlcumwfgypb'.split('').filter((c) => !usedDist.has(c)),
+      rng,
+    );
+    for (const c of commonPool) {
+      if (distractors.length >= extraCount) break;
+      distractors.push(c);
+      usedDist.add(c);
+    }
+    if (distractors.length < extraCount) {
+      const rest = shuffle(
+        'abcdefghijklmnopqrstuvwxyz'.split('').filter((c) => !usedDist.has(c)),
+        rng,
+      );
+      distractors.push(...rest.slice(0, extraCount - distractors.length));
+    }
     return shuffle([...needed, ...distractors], rng).map((ch) => ({ ch, used: false }));
   }
 }

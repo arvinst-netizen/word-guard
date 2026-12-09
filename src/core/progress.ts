@@ -14,6 +14,7 @@ import type { LearningEngine, PlacementRecord } from './learning/engine';
 import { schoolNextLevel } from './parent';
 
 export const REVIEW_LEVEL_ID = 'daily-review';
+export const WEAK_PRACTICE_LEVEL_ID = 'weak-practice';
 const MIN_REVIEW_WORDS = 8;
 
 export function placementGlobalUnit(pl?: PlacementRecord): number {
@@ -162,6 +163,32 @@ export function buildReviewLevel(engine: LearningEngine, now: number): LevelDef 
 
 export function reviewCandidateCount(engine: LearningEngine, now: number): number {
   return dueReviewEntries(engine, now).length;
+}
+
+export function buildWeakWordsLevel(engine: LearningEngine, wordIds: string[]): LevelDef | null {
+  const unique = [...new Set(wordIds)];
+  if (unique.length < 4) return null;
+  const diff = reviewDifficulty(engine);
+  const words = unique.slice(0, 16);
+  const lvl: LevelDef = {
+    id: WEAK_PRACTICE_LEVEL_ID,
+    course: 'review',
+    chapter: 'review',
+    stage: 1,
+    theme: 'mixed',
+    title: '常错词专练',
+    tip: '专门攻克最容易错的词，听声音找到它们！',
+    mode: 'listen',
+    showText: false,
+    hearts: diff.hearts,
+    monsters: Math.min(diff.maxMonsters, Math.max(diff.minMonsters, words.length)),
+    maxOnScreen: Math.min(diff.maxOnScreen, words.length),
+    crossSeconds: diff.crossSeconds,
+    spawnGap: diff.spawnGap,
+    wordIds: words,
+  };
+  registerTempLevel(lvl);
+  return lvl;
 }
 
 export function continueTarget(

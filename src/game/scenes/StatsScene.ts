@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { getCourse } from '../../core/content/levels';
+import { speakTexts, wordById } from '../../core/content/words';
 import { parseLearnerData } from '../../core/learning/engine';
 import {
   LIMIT_PRESETS,
@@ -8,6 +9,7 @@ import {
   setDailyLimit,
   setSchoolUnit,
 } from '../../core/parent';
+import { buildWeakWordsLevel } from '../../core/progress';
 import { computeStats, type DayStat, type GroupStat, type StatsSummary } from '../../core/stats';
 import { isAnalyticsOff, setAnalyticsOff, track } from '../analytics';
 import { exportBackupCode, importBackupCode } from '../backup';
@@ -377,25 +379,71 @@ export class StatsScene extends Phaser.Scene {
   }
 
   private drawLists(stats: StatsSummary, x: number, y: number, w: number, h: number): void {
-    this.add.text(x + 16, y + 20, '卡住的关', textStyle(20)).setOrigin(0, 0.5);
+    this.add.text(x + 16, y + 20, '卡住的关（点一下去重练）', textStyle(20)).setOrigin(0, 0.5);
     const hard = stats.hardLevels.slice(0, 4);
     if (!hard.length) this.add.text(x + 16, y + 50, '暂时没有', textStyle(16, PALETTE.inkSoft)).setOrigin(0, 0.5);
     hard.forEach((item, i) => {
-      const t = this.add.text(x + 16, y + 50 + i * 26, `${item.title}（玩 ${item.plays} 次，没过 ${item.fails} 次）`, textStyle(16, PALETTE.ink)).setOrigin(0, 0.5);
+      const t = this.add
+        .text(
+          x + 16,
+          y + 50 + i * 26,
+          `${item.title}（玩 ${item.plays} 次，没过 ${item.fails} 次） ›`,
+          textStyle(16, PALETTE.carrotDark),
+        )
+        .setOrigin(0, 0.5);
       if (t.width > w - 32) t.setScale((w - 32) / t.width);
+      t.setInteractive({ useHandCursor: true });
+      t.on('pointerup', () => {
+        if (isDialogOpen() || this.parentLayer) return;
+        ctx().platform.sfx.play('tap');
+        this.scene.start('battle', { levelId: item.id });
+      });
     });
 
     const weakY = y + Math.max(160, h * 0.45);
-    this.add.text(x + 16, weakY, '常错的词', textStyle(20)).setOrigin(0, 0.5);
+    this.add.text(x + 16, weakY, '常错的词（点词听发音）', textStyle(20)).setOrigin(0, 0.5);
     const weak = stats.weakWords.slice(0, 12);
+    if (weak.length >= 4) {
+      makeButton(
+        this,
+        x + w - 76,
+        weakY,
+        128,
+        34,
+        '专练常错词',
+        () => {
+          if (isDialogOpen() || this.parentLayer) return;
+          const lvl = buildWeakWordsLevel(
+            ctx().engine,
+            stats.weakWords.map((wItem) => wItem.id),
+          );
+          if (lvl) this.scene.start('battle', { levelId: lvl.id });
+        },
+        { fill: PALETTE.carrot, fontSize: 15, radius: 12 },
+      );
+    }
     if (!weak.length) this.add.text(x + 16, weakY + 30, '暂时没有', textStyle(16, PALETTE.inkSoft)).setOrigin(0, 0.5);
     const colW = (w - 32) / 2;
     const rowH = Math.min(26, (y + h - weakY - 40) / Math.ceil(Math.max(1, weak.length) / 2));
     weak.forEach((item, i) => {
       const t = this.add
-        .text(x + 16 + (i % 2) * colW, weakY + 30 + Math.floor(i / 2) * rowH, `${item.en} ${item.zh}（${item.missed}/${item.seen}）`, textStyle(16, PALETTE.ink))
+        .text(
+          x + 16 + (i % 2) * colW,
+          weakY + 30 + Math.floor(i / 2) * rowH,
+          `${item.en} ${item.zh}（${item.missed}/${item.seen}）`,
+          textStyle(16, PALETTE.ink),
+        )
         .setOrigin(0, 0.5);
       if (t.width > colW - 8) t.setScale((colW - 8) / t.width);
+      t.setInteractive({ useHandCursor: true });
+      t.on('pointerup', () => {
+        if (isDialogOpen() || this.parentLayer) return;
+        const wObj = wordById(item.id);
+        const [first, ...rest] = speakTexts(wObj);
+        ctx().platform.speech.say(first);
+        for (const s of rest) ctx().platform.speech.say(s, { interrupt: false });
+        this.tweens.add({ targets: t, alpha: 0.45, duration: 120, yoyo: true });
+      });
     });
   }
 }

@@ -14,7 +14,8 @@ export class MonsterView extends Phaser.GameObjects.Container {
   private body_: Phaser.GameObjects.Container;
   private highlight: MonsterHighlight = 'none';
   private ringTween?: Phaser.Tweens.Tween;
-  private signW = 72;
+  private signW = 82;
+  private signH = 76;
 
   constructor(
     scene: Phaser.Scene,
@@ -134,7 +135,9 @@ export class MonsterView extends Phaser.GameObjects.Container {
     const word = wordById(wordId);
     let labelObj: Phaser.GameObjects.GameObject;
     if (labelMode === 'auto' && word.picture) {
-      labelObj = addPicture(scene, 0, -43, word.picture, 48);
+      this.signW = 82;
+      this.signH = 76;
+      labelObj = addPicture(scene, 0, -47, word.picture, 60);
     } else {
       const txt = labelMode === 'en' ? word.en : labelMode === 'hidden' ? '?' : word.short;
       const fam = labelMode === 'auto' ? FONT_PLAIN : FONT_EN;
@@ -145,17 +148,20 @@ export class MonsterView extends Phaser.GameObjects.Container {
         t.setFontSize(fs);
       }
       labelObj = t;
-      this.signW = Math.max(72, Math.ceil(t.width) + 22);
+      this.signW = Math.max(78, Math.ceil(t.width) + 24);
+      this.signH = 68;
     }
 
     const sw = this.signW;
+    const sh = this.signH;
+    const sy = -9 - sh;
     const sign = scene.add.graphics();
     sign.fillStyle(PALETTE.shadow, 0.2);
-    sign.fillRoundedRect(-sw / 2, -73, sw, 68, 14);
+    sign.fillRoundedRect(-sw / 2, sy + 4, sw, sh, 15);
     sign.fillStyle(PALETTE.board, 1);
-    sign.fillRoundedRect(-sw / 2, -77, sw, 68, 14);
+    sign.fillRoundedRect(-sw / 2, sy, sw, sh, 15);
     sign.lineStyle(4, PALETTE.ink, 1);
-    sign.strokeRoundedRect(-sw / 2, -77, sw, 68, 14);
+    sign.strokeRoundedRect(-sw / 2, sy, sw, sh, 15);
 
     this.body_.add([stick, blob, sign, labelObj]);
 
@@ -185,7 +191,7 @@ export class MonsterView extends Phaser.GameObjects.Container {
     }
 
     this.setScale(scale);
-    this.setSize(118, 160);
+    this.setSize(Math.max(118, this.signW + 16), 174);
     this.setInteractive({ useHandCursor: true });
 
     scene.tweens.add({
@@ -211,7 +217,7 @@ export class MonsterView extends Phaser.GameObjects.Container {
     this.ring.lineStyle(6, col, 1);
     this.ring.strokeEllipse(0, 60, 104, 30);
     this.ring.lineStyle(5, col, 0.9);
-    this.ring.strokeRoundedRect(-this.signW / 2 - 8, -85, this.signW + 16, 84, 18);
+    this.ring.strokeRoundedRect(-this.signW / 2 - 8, -9 - this.signH - 8, this.signW + 16, this.signH + 16, 18);
     this.ringTween = this.scene.tweens.add({
       targets: this.ring,
       alpha: 0.35,

@@ -7,6 +7,7 @@ import { isLevelUnlocked } from '../../core/progress';
 import {
   CASTLE_NAMES,
   castleTier,
+  claimDailyChest,
   dailyStatus,
   OUTFITS,
   PET_KINDS,
@@ -15,9 +16,11 @@ import {
   petState,
   rankForXp,
 } from '../../core/rewards';
+import { track } from '../analytics';
 import { ctx } from '../context';
 import { openDictationReportModal } from '../report';
 import { openPetNameDialog } from '../pet-name';
+import { isDialogOpen } from '../ui/dialog';
 import {
   drawBackdrop,
   drawBoard,
@@ -61,6 +64,8 @@ function uniqueStrings(arr: string[]): string[] {
 
 export class ResultScene extends Phaser.Scene {
   private data_!: ResultSceneData;
+  private modalOpen = false;
+  private onKeyDown?: (e: KeyboardEvent) => void;
 
   constructor() {
     super('result');
@@ -68,6 +73,7 @@ export class ResultScene extends Phaser.Scene {
 
   init(data: ResultSceneData): void {
     this.data_ = data;
+    this.modalOpen = false;
   }
 
   create(): void {
@@ -245,6 +251,28 @@ export class ResultScene extends Phaser.Scene {
       });
     });
 
+    const primaryAction =
+      win && canNext && nxt
+        ? () => this.scene.start('battle', { levelId: nxt.id })
+        : win
+          ? () => this.scene.start('battle', { levelId: level.id })
+          : () => this.reviewThenRetry(level.id, wrongWords.slice(0, 5));
+
+    this.onKeyDown = (e: KeyboardEvent) => {
+      if (this.modalOpen || isDialogOpen() || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        primaryAction();
+      }
+    };
+    window.addEventListener('keydown', this.onKeyDown);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (this.onKeyDown) {
+        window.removeEventListener('keydown', this.onKeyDown);
+        this.onKeyDown = undefined;
+      }
+    });
+
     this.drawRewards(W / 2, btnY - 60, pw - 40, d);
 
     const rankedUp = rankForXp(d.xpBefore + d.xpGain).index > rankForXp(d.xpBefore).index;
@@ -324,23 +352,81 @@ export class ResultScene extends Phaser.Scene {
 
     x += barW + 10;
     pills.forEach((label, i) => {
+      const px = x + i * 160 + 75;
+      const isChest = label === '宝箱可以开了！';
+      const hot = isChest || label.includes('+');
+      const pill = this.add.container(px, y);
       const pg = this.add.graphics();
-      const hot = label.includes('宝箱') || label.includes('+');
-      pg.fillStyle(hot ? PALETTE.sun : 0xfff4dc, 1);
-      pg.fillRoundedRect(x + i * 160, y - 17, 150, 34, 17);
-      pg.lineStyle(3, PALETTE.ink, 1);
-      pg.strokeRoundedRect(x + i * 160, y - 17, 150, 34, 17);
-      const t = this.add.text(x + i * 160 + 75, y, label, textStyle(17, PALETTE.ink)).setOrigin(0.5);
+      const drawPillBg = (fill: number) => {
+        pg.clear();
+        pg.fillStyle(fill, 1);
+        pg.fillRoundedRect(-75, -17, 150, 34, 17);
+        pg.lineStyle(3, PALETTE.ink, 1);
+        pg.strokeRoundedRect(-75, -17, 150, 34, 17);
+      };
+      drawPillBg(hot ? PALETTE.sun : 0xfff4dc);
+      const t = this.add.text(0, 0, label, textStyle(17, PALETTE.ink)).setOrigin(0.5);
       if (t.width > 138) t.setScale(138 / t.width);
+      pill.add([pg, t]);
+
+      if (isChest) {
+        const pulse = this.tweens.add({
+          targets: pill,
+          scale: 1.08,
+          duration: 520,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+        pill.setSize(150, 34).setInteractive({ useHandCursor: true });
+        pill.once('pointerup', () => {
+          const bonus = claimDailyChest(engine, ctx().platform.now());
+          if (bonus <= 0) return;
+          pulse.stop();
+          pill.setScale(1);
+          pill.disableInteractive();
+          ctx().save();
+          track('chest_open', { xp: bonus });
+          ctx().platform.sfx.play('win');
+          drawPillBg(0xd8f5d9);
+          t.setText(`已领 +${bonus} 经验`).setScale(1);
+          if (t.width > 138) t.setScale(138 / t.width);
+          const pop = this.add
+            .text(px, y - 24, `+${bonus} 经验！`, textStyle(26, PALETTE.carrotDark, undefined, { stroke: '#ffffff', strokeThickness: 6 }))
+            .setOrigin(0.5)
+            .setDepth(45);
+          this.tweens.add({ targets: pop, y: y - 78, alpha: 0, duration: 1100, ease: 'Quad.easeOut', onComplete: () => pop.destroy() });
+          const cols = [0xe2553a, 0xffc93c, 0x5b8def, 0x2fa866, 0xff7e96];
+          for (let k = 0; k < 24; k++) {
+            const ang = (k / 24) * Math.PI * 2 + Math.random() * 0.2;
+            const dist = 50 + Math.random() * 75;
+            const p = this.add.rectangle(px, y, 8, 12, cols[k % cols.length]).setDepth(44);
+            this.tweens.add({
+              targets: p,
+              x: px + Math.cos(ang) * dist,
+              y: y + Math.sin(ang) * dist,
+              angle: 260,
+              alpha: 0,
+              duration: 750,
+              ease: 'Quad.easeOut',
+              onComplete: () => p.destroy(),
+            });
+          }
+        });
+      }
     });
   }
 
   private reviewThenRetry(levelId: string, wordIds: string[]): void {
-    const go = () => this.scene.start('battle', { levelId, shield: true });
+    const go = () => {
+      this.modalOpen = false;
+      this.scene.start('battle', { levelId, shield: true });
+    };
     if (wordIds.length === 0) {
       go();
       return;
     }
+    this.modalOpen = true;
     const W = viewW(this);
     const H = viewH(this);
     const layer = this.add.container(0, 0).setDepth(60);
@@ -372,9 +458,14 @@ export class ResultScene extends Phaser.Scene {
       if (zh.width > pw - 40) zh.setScale((pw - 40) / zh.width);
       card.add(zh);
 
+      const sayWord = () => {
+        const [first, ...rest] = speakTexts(w);
+        ctx().platform.speech.say(first);
+        for (const t of rest) ctx().platform.speech.say(t, { interrupt: false });
+      };
       const last = idx === wordIds.length - 1;
       card.add(
-        makeButton(this, -110, 165, 180, 62, '再听一遍', () => ctx().platform.speech.say(w.en), {
+        makeButton(this, -110, 165, 180, 62, '再听一遍', sayWord, {
           fill: PALETTE.board,
           textColor: PALETTE.ink,
           fontSize: 24,
@@ -389,7 +480,7 @@ export class ResultScene extends Phaser.Scene {
       card.setScale(0.7);
       this.tweens.add({ targets: card, scale: 1, duration: 180, ease: 'Back.easeOut' });
       ctx().platform.sfx.play('card');
-      ctx().platform.speech.say(w.en);
+      sayWord();
     };
     show(0);
   }
