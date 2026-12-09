@@ -147,6 +147,20 @@ export function pictureGroup(pic: string): string {
   return lookalikeMap.get(norm) ?? norm;
 }
 
+export const WORD_LOOKALIKE: string[][] = [
+  ['smile', 'mouth', 'face'],
+  ['clap', 'hand', 'wave'],
+];
+
+const wordLookalikeMap = new Map<string, string>();
+WORD_LOOKALIKE.forEach((group, idx) => {
+  group.forEach((id) => wordLookalikeMap.set(id, `wgroup${idx}`));
+});
+
+export function wordVisualGroup(id: string): string | undefined {
+  return wordLookalikeMap.get(id);
+}
+
 export function clearPicturesWhere(predicate: (pic: string) => boolean): number {
   let count = 0;
   for (const w of WORDS) {

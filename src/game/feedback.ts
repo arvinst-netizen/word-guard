@@ -88,7 +88,7 @@ export function openFeedbackDialog(): void {
 
   box.appendChild(el('div', STYLES.label, '联系方式（选填，方便回复你）'));
   const contactInput = el('input', STYLES.input);
-  contactInput.placeholder = '微信号或邮箱';
+  contactInput.placeholder = '微信号或邮箱（留一下方便我们联系你排查）';
   box.appendChild(contactInput);
 
   const attachLabel = el('label', 'display:flex;align-items:center;gap:8px;font-size:14px;');
@@ -149,9 +149,10 @@ export function openFeedbackDialog(): void {
 
   sendBtn.onclick = async () => {
     const payload = buildPayload();
-    if (!payload.message) {
+    const compact = payload.message.replace(/\s+/g, '');
+    if (compact.length < 4 || /^(.)\1+$/.test(compact)) {
       status.style.color = '#c0392b';
-      status.textContent = '请先写一下具体内容';
+      status.textContent = '请至少写几个字说明具体情况（比如在哪一关、发生了什么）';
       textarea.focus();
       return;
     }

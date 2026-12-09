@@ -4,7 +4,8 @@ const TESTER_KEY = 'word-guard:tester';
 const OPT_OUT_KEY = 'word-guard:stats-off';
 const QUEUE_KEY = 'word-guard:stats-queue';
 const FIRST_DAY_KEY = 'word-guard:first-day';
-export const BUILD_ID = '20261116-1501';
+declare const __BUILD_ID__: string | undefined;
+export const BUILD_ID = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
 
 function readLS(key: string): string | null {
   try {

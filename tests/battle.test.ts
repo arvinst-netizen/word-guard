@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Battle, type BattleEvent } from '../src/core/battle/battle';
-import { LEVELS, type LevelDef } from '../src/core/content/levels';
+import { LEVELS, dictationLevel, type LevelDef } from '../src/core/content/levels';
+import { WORD_LOOKALIKE, wordVisualGroup } from '../src/core/content/words';
 import { LearningEngine, emptyLearnerData } from '../src/core/learning/engine';
 import { createRng } from '../src/core/rng';
 import { createBattleSession } from '../src/core/session';
@@ -135,5 +136,31 @@ describe('开局三选一技能', () => {
     battle.useSkill();
     expect(battle.frozen).toBe(true);
     expect(battle.drainEvents().some((e) => e.type === 'freeze')).toBe(true);
+  });
+});
+
+describe('听写难度与易混词隔离', () => {
+  it('听写练习按课程自动匹配补字母比例', () => {
+    expect(dictationLevel('yle-starters', 0)?.blanks).toBe(0.34);
+    expect(dictationLevel('sh-1a', 0)?.blanks).toBe(0.34);
+    expect(dictationLevel('yle-movers', 0)?.blanks).toBe(0.5);
+    expect(dictationLevel('ket', 0)?.blanks).toBeUndefined();
+  });
+
+  it('易混词组（smile/mouth/face、clap/hand/wave）不会同屏出现', () => {
+    const u1 = LEVELS.find((l) => l.id === 'yle-starters-u1-1')!;
+    const u2 = LEVELS.find((l) => l.id === 'yle-starters-u2-1')!;
+    for (const lvl of [u1, u2]) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const { battle } = makeBattle(lvl, seed);
+        for (let t = 0; t < 30 && !battle.result; t += 0.2) {
+          battle.update(0.2);
+          const groups = battle.monsters.map((m) => wordVisualGroup(m.wordId)).filter(Boolean);
+          expect(new Set(groups).size).toBe(groups.length);
+          if (battle.call) battle.tapMonster(battle.call.monsterId);
+        }
+      }
+    }
+    expect(WORD_LOOKALIKE.length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -1280,8 +1280,8 @@ export class BattleScene extends Phaser.Scene {
         },
       });
     };
-    this.time.delayedCall(500, () => shade.once('pointerup', close));
-    this.time.delayedCall(2100, close);
+    this.time.delayedCall(250, () => shade.once('pointerup', close));
+    this.time.delayedCall(1600, close);
   }
 
   private spawnView(m: MonsterState, animate: boolean): void {

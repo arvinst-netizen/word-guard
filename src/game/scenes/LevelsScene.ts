@@ -598,8 +598,18 @@ export class LevelsScene extends Phaser.Scene {
     drawBoard(g, x0, y0, pw, ph, 24);
     layer.add(g);
     layer.add(this.add.text(W / 2, y0 + 38, '听写哪些词？', textStyle(30)).setOrigin(0.5));
+    const hasBlanks = !!getCourse(courseId).stages.find((s) => s.mode === 'spell')?.blanks;
     layer.add(
-      this.add.text(W / 2, y0 + 76, '点一下词可以去掉或加上。只听发音，整个词自己拼，每个词考一次', textStyle(17, PALETTE.inkSoft)).setOrigin(0.5),
+      this.add
+        .text(
+          W / 2,
+          y0 + 76,
+          hasBlanks
+            ? '点一下词可以去掉或加上。只听发音，把缺的字母补上，每个词考一次'
+            : '点一下词可以去掉或加上。只听发音，整个词自己拼，每个词考一次',
+          textStyle(17, PALETTE.inkSoft),
+        )
+        .setOrigin(0.5),
     );
 
     const colW = (pw - 40) / cols;

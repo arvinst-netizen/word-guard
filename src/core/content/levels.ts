@@ -432,6 +432,7 @@ export function dictationLevel(courseId: string, unit: number, only?: string[]):
   const picked = only ? all.filter((id) => only.includes(id)) : [];
   const words = picked.length ? picked : all.slice(0, 14);
   if (all.length < 3 || words.length < 1) return null;
+  const blanks = course.stages.find((s) => s.mode === 'spell')?.blanks;
   const lvl: LevelDef = {
     id: dictationLevelId(courseId, unit),
     course: courseId,
@@ -440,9 +441,12 @@ export function dictationLevel(courseId: string, unit: number, only?: string[]):
     stage: 8,
     theme: 'unit',
     title: `${unitDisplayTitle(course, unit)} · 听写练习`,
-    tip: '只听发音，把整个词拼出来。每个词考一次，可以点喇叭再听',
+    tip: blanks
+      ? '只听发音，把缺的字母补上。每个词考一次，可以点喇叭再听'
+      : '只听发音，把整个词拼出来。每个词考一次，可以点喇叭再听',
     mode: 'spell',
     showText: false,
+    ...(blanks ? { blanks } : {}),
     dictation: true,
     eachOnce: true,
     hearts: 5,

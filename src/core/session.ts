@@ -1,6 +1,6 @@
 import { Battle } from './battle/battle';
 import type { LevelDef } from './content/levels';
-import { pictureGroup, wordById } from './content/words';
+import { pictureGroup, wordById, wordVisualGroup } from './content/words';
 import type { LearningEngine } from './learning/engine';
 import { petPerk, petState } from './rewards';
 import { shuffle, type Rng } from './rng';
@@ -44,13 +44,19 @@ export function createBattleSession(
       const w = wordById(id);
       for (const m of w.meanings) used.add('zh:' + m);
       if (w.picture) used.add('pic:' + pictureGroup(w.picture));
+      if (w.basePicture) used.add('pic:' + pictureGroup(w.basePicture));
+      const vg = wordVisualGroup(id);
+      if (vg) used.add('vis:' + vg);
     }
     return (id: string) => {
       const w = wordById(id);
+      const vg = wordVisualGroup(id);
       return (
         !onScreen.has(id) &&
         !w.meanings.some((m) => used.has('zh:' + m)) &&
-        !(w.picture && used.has('pic:' + pictureGroup(w.picture)))
+        !(w.picture && used.has('pic:' + pictureGroup(w.picture))) &&
+        !(w.basePicture && used.has('pic:' + pictureGroup(w.basePicture))) &&
+        !(vg && used.has('vis:' + vg))
       );
     };
   };
