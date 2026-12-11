@@ -3,18 +3,21 @@ import { getCourse } from '../../core/content/levels';
 import { speakTexts, wordById } from '../../core/content/words';
 import { parseLearnerData } from '../../core/learning/engine';
 import {
+  clearParentGoal,
   LIMIT_PRESETS,
   limitStatus,
   makeParentQuiz,
+  parentGoalProgress,
   setDailyLimit,
   setSchoolUnit,
 } from '../../core/parent';
 import { buildWeakWordsLevel } from '../../core/progress';
-import { computeStats, type DayStat, type GroupStat, type StatsSummary } from '../../core/stats';
+import { computeHeatmap, computeStats, type DayStat, type GroupStat, type HeatmapCell, type StatsSummary } from '../../core/stats';
 import { isAnalyticsOff, setAnalyticsOff, track } from '../analytics';
 import { exportBackupCode, importBackupCode } from '../backup';
 import { ctx } from '../context';
 import { openFeedbackDialog } from '../feedback';
+import { openParentGoalDialog } from '../parent-goal';
 import { openWeekReportModal } from '../report';
 import { drawBackdrop, drawBoard, FONT_EN, isPortrait, isTeenSkin, PALETTE, setupCamera, textStyle, viewH, viewW } from '../theme';
 import { copyText, isDialogOpen, openTextDialog } from '../ui/dialog';
@@ -24,12 +27,14 @@ const fmtPct = (v: number | null): string => (v === null ? '-' : `${Math.round(v
 
 export class StatsScene extends Phaser.Scene {
   private parentLayer?: Phaser.GameObjects.Container;
+  private chartMode: '7d' | '90d' = '7d';
 
   constructor() {
     super('stats');
   }
 
-  create(data?: { parent?: boolean }): void {
+  create(data?: { parent?: boolean; chartMode?: '7d' | '90d' }): void {
+    if (data?.chartMode) this.chartMode = data.chartMode;
     setupCamera(this);
     const W = viewW(this);
     const H = viewH(this);
@@ -89,7 +94,25 @@ export class StatsScene extends Phaser.Scene {
         .text(16 + cardW / 2, leftY + cardH / 2, '还没有记录\n玩几关再来看吧', textStyle(26, PALETTE.inkSoft, undefined, { align: 'center' }))
         .setOrigin(0.5);
     } else {
-      this.drawDays(stats.days, 16, leftY, cardW, cardH * 0.5);
+      if (this.chartMode === '90d') {
+        this.drawHeatmap(computeHeatmap(engine, ctx().platform.now(), 12), 16, leftY, cardW, cardH * 0.5);
+      } else {
+        this.drawDays(stats.days, 16, leftY, cardW, cardH * 0.5);
+      }
+      makeButton(
+        this,
+        16 + cardW - 80,
+        leftY + 22,
+        134,
+        32,
+        this.chartMode === '90d' ? '切回近7天' : '90天热力图',
+        () => {
+          if (isDialogOpen() || this.parentLayer) return;
+          this.chartMode = this.chartMode === '90d' ? '7d' : '90d';
+          this.scene.restart({ chartMode: this.chartMode });
+        },
+        { fill: this.chartMode === '90d' ? 0xd8f5d9 : 0xffe4cc, textColor: PALETTE.ink, fontSize: 15, radius: 10 },
+      );
       this.drawStages(stats.byStage, 16, leftY + cardH * 0.5, cardW, cardH * 0.5);
     }
     this.drawLists(stats, rightX, rightY, cardW, cardH);
@@ -215,10 +238,11 @@ export class StatsScene extends Phaser.Scene {
     layer.add(this.add.rectangle(W / 2, H / 2, W, H, 0, 0.4).setInteractive());
 
     const pw = Math.min(W - 24, 640);
+    const ph = Math.min(H - 24, 650);
     const x0 = W / 2 - pw / 2;
-    const y0 = H / 2 - 283;
+    const y0 = H / 2 - ph / 2;
     const g = this.add.graphics();
-    drawBoard(g, x0, y0, pw, 566, 24);
+    drawBoard(g, x0, y0, pw, ph, 24);
     layer.add(g);
 
     const close = () => {
@@ -314,7 +338,61 @@ export class StatsScene extends Phaser.Scene {
     y += 36;
     layer.add(this.add.text(W / 2, y, '标了以后，首页的"继续"会先带孩子把这个单元打完', textStyle(15, PALETTE.inkSoft)).setOrigin(0.5));
 
-    y += 58;
+    y += 50;
+    const goal = parentGoalProgress(engine);
+    layer.add(this.add.text(x0 + 28, y, '亲子约定目标', textStyle(22)).setOrigin(0, 0.5));
+    if (goal && !goal.claimed) {
+      layer.add(
+        makeButton(
+          this,
+          x0 + pw - 178,
+          y,
+          104,
+          40,
+          '修改',
+          () => openParentGoalDialog(() => refresh()),
+          { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 17 },
+        ),
+      );
+      layer.add(
+        makeButton(
+          this,
+          x0 + pw - 74,
+          y,
+          92,
+          40,
+          '清除',
+          () => {
+            clearParentGoal(engine);
+            refresh();
+          },
+          { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 17 },
+        ),
+      );
+    } else {
+      layer.add(
+        makeButton(
+          this,
+          x0 + pw - 96,
+          y,
+          136,
+          40,
+          '设约定目标',
+          () => openParentGoalDialog(() => refresh()),
+          { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 17 },
+        ),
+      );
+    }
+    y += 34;
+    const goalLine =
+      goal && !goal.claimed
+        ? `当前：${goal.summary} → 奖励「${goal.reward}」${goal.done ? '（已达成！）' : ''}`
+        : '和孩子约个小目标（如新点亮20张卡）和现实小奖励，首页会实时显示进度';
+    const gl = this.add.text(x0 + 28, y, goalLine, textStyle(15, goal?.done ? PALETTE.good : PALETTE.inkSoft)).setOrigin(0, 0.5);
+    if (gl.width > pw - 56) gl.setScale((pw - 56) / gl.width);
+    layer.add(gl);
+
+    y += 46;
     const off = isAnalyticsOff();
     layer.add(this.add.text(x0 + 28, y, '匿名使用统计', textStyle(22)).setOrigin(0, 0.5));
     layer.add(
@@ -332,7 +410,7 @@ export class StatsScene extends Phaser.Scene {
         { fill: off ? PALETTE.board : 0xd8f5d9, textColor: PALETTE.ink, fontSize: 18 },
       ),
     );
-    y += 40;
+    y += 36;
     layer.add(
       this.add
         .text(
@@ -344,7 +422,51 @@ export class StatsScene extends Phaser.Scene {
         .setOrigin(0.5),
     );
 
-    layer.add(makeButton(this, W / 2, y0 + 566 - 40, 150, 50, '关闭', close, { fill: PALETTE.carrot, fontSize: 22 }));
+    layer.add(makeButton(this, W / 2, y0 + ph - 38, 150, 48, '关闭', close, { fill: PALETTE.carrot, fontSize: 22 }));
+  }
+
+  private drawHeatmap(cells: HeatmapCell[], x: number, y: number, w: number, h: number): void {
+    const activeDays = cells.filter((c) => c.answers > 0).length;
+    const frozenCount = cells.filter((c) => c.frozen).length;
+    this.add.text(x + 16, y + 20, `近 12 周打卡（${activeDays} 天）`, textStyle(20)).setOrigin(0, 0.5);
+
+    const cols = Math.ceil(cells.length / 7);
+    const rows = 7;
+    const padX = 20;
+    const topY = y + 48;
+    const availW = w - padX * 2;
+    const availH = h - 82;
+    const gap = 4;
+    const cellSz = Math.max(8, Math.min(20, Math.floor(Math.min((availW - (cols - 1) * gap) / cols, (availH - (rows - 1) * gap) / rows))));
+    const gridW = cols * cellSz + (cols - 1) * gap;
+    const gridH = rows * cellSz + (rows - 1) * gap;
+    const gx0 = x + (w - gridW) / 2;
+    const gy0 = topY + (availH - gridH) / 2;
+
+    const palette = [0xe6dccb, 0xbbe8c2, 0x74d189, 0x35b05f, 0x1e7e42];
+    const g = this.add.graphics();
+    cells.forEach((cell, i) => {
+      const col = Math.floor(i / 7);
+      const row = i % 7;
+      const cx = gx0 + col * (cellSz + gap);
+      const cy = gy0 + row * (cellSz + gap);
+      g.fillStyle(cell.frozen ? 0x60a5fa : palette[cell.level], 1);
+      g.fillRoundedRect(cx, cy, cellSz, cellSz, 3);
+    });
+
+    // Legend row at bottom
+    const ly = y + h - 18;
+    this.add.text(x + 18, ly, '少', textStyle(13, PALETTE.inkSoft)).setOrigin(0, 0.5);
+    palette.forEach((col, i) => {
+      g.fillStyle(col, 1);
+      g.fillRoundedRect(x + 38 + i * 16, ly - 6, 12, 12, 2);
+    });
+    this.add.text(x + 122, ly, '多', textStyle(13, PALETTE.inkSoft)).setOrigin(0, 0.5);
+    if (frozenCount > 0) {
+      g.fillStyle(0x60a5fa, 1);
+      g.fillRoundedRect(x + 150, ly - 6, 12, 12, 2);
+      this.add.text(x + 168, ly, `护签盾保护 (${frozenCount})`, textStyle(13, 0x3b82f6)).setOrigin(0, 0.5);
+    }
   }
 
   private drawDays(days: DayStat[], x: number, y: number, w: number, h: number): void {

@@ -20,6 +20,8 @@ function stageLabel(s: SessionLog): string {
     if (s.level === 'weak-practice') return '常错词专练';
     if (s.level === 'challenge-90s') return '90秒挑战';
     if (s.level === 'custom-dictation') return '自定义听写';
+    if (s.level === 'exam-confusable') return '形近词辨析';
+    if (s.level === 'exam-wordform') return '词性转换';
     return '其他';
   }
   if (lvl.unit === undefined) return lvl.title;
@@ -64,6 +66,45 @@ export interface WeakWord {
   zh: string;
   seen: number;
   missed: number;
+}
+
+export interface HeatmapCell {
+  key: string;
+  answers: number;
+  minutes: number;
+  frozen: boolean;
+  level: 0 | 1 | 2 | 3 | 4;
+}
+
+export function computeHeatmap(engine: LearningEngine, now: number, weeks = 12): HeatmapCell[] {
+  const sessions = engine.data.sessions ?? [];
+  const frozen = new Set(engine.data.frozenDays ?? []);
+  const byDay = new Map<string, { answers: number; secs: number }>();
+  const keyOf = (ts: number) => {
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  };
+  for (const s of sessions) {
+    const k = keyOf(s.at);
+    const cur = byDay.get(k) ?? { answers: 0, secs: 0 };
+    cur.answers += s.answers;
+    cur.secs += s.secs;
+    byDay.set(k, cur);
+  }
+  const totalDays = weeks * 7;
+  const cells: HeatmapCell[] = [];
+  for (let i = totalDays - 1; i >= 0; i--) {
+    const ts = now - i * DAY_MS;
+    const k = keyOf(ts);
+    const rec = byDay.get(k);
+    const answers = rec?.answers ?? 0;
+    const minutes = rec ? secsToMinutes(rec.secs) : 0;
+    const isFrozen = answers === 0 && frozen.has(k);
+    const level: 0 | 1 | 2 | 3 | 4 =
+      answers >= 45 ? 4 : answers >= 25 ? 3 : answers >= 10 ? 2 : answers >= 1 ? 1 : 0;
+    cells.push({ key: k, answers, minutes, frozen: isFrozen, level });
+  }
+  return cells;
 }
 
 export interface StatsSummary {

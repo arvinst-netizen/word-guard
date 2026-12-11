@@ -21,6 +21,7 @@ import {
   OUTFITS,
   petState,
   rankForXp,
+  syncStreakFreeze,
   unlockedOutfitCount,
 } from '../../core/rewards';
 import { createRng } from '../../core/rng';
@@ -1323,6 +1324,71 @@ export class BattleScene extends Phaser.Scene {
       case 'enrage':
         this.bossEnrage();
         break;
+      case 'armorBreak': {
+        const view = this.views.get(ev.monsterId);
+        sfx.play('streak', 1.25);
+        haptic(25);
+        if (view) {
+          this.shootStar(view, () => {
+            view.breakArmor();
+            this.floatText(view.x, view.y - 84 * view.scaleY, `破盾击退！+${ev.gain.points}`, 0x3b82f6, 28, 900);
+            this.refreshScore(true);
+          });
+        } else {
+          this.refreshScore(true);
+        }
+        this.refreshSkill();
+        this.renderPanel();
+        this.refreshCombo(ev.gain.combo >= 2);
+        this.pet?.cheer(20);
+        break;
+      }
+      case 'finalWave': {
+        sfx.play('streak', 1.35);
+        haptic([35, 30, 50]);
+        this.cameras.main.shake(220, 0.005);
+        const { W, field } = this.L;
+        const banner = this.add
+          .text(
+            W / 2,
+            field.y + field.h * 0.36,
+            '⚡ 最后一波小怪来袭！得分 +50% ⚡',
+            textStyle(this.L.portrait ? 34 : 38, PALETTE.carrotDark, undefined, { stroke: '#ffffff', strokeThickness: 10 }),
+          )
+          .setOrigin(0.5)
+          .setDepth(96)
+          .setScale(0.4);
+        if (banner.width > W - 24) banner.setScale(((W - 24) / banner.width) * 0.4);
+        const targetSc = banner.width > W - 24 ? (W - 24) / banner.width : 1;
+        this.tweens.add({ targets: banner, scale: targetSc, duration: 240, ease: 'Back.easeOut' });
+        this.tweens.add({ targets: banner, alpha: 0, y: banner.y - 30, delay: 1400, duration: 360, onComplete: () => banner.destroy() });
+        break;
+      }
+      case 'bossMist': {
+        const view = this.views.get(ev.monsterId);
+        if (view) {
+          view.setMist(true);
+          this.floatText(view.x, view.y - 96 * view.scaleY, 'Boss 冰雾！点一下驱散', 0x38bdf8, 24, 1300);
+        }
+        break;
+      }
+      case 'mistClear': {
+        sfx.play('pop', 1.25);
+        haptic(18);
+        const view = this.views.get(ev.monsterId);
+        if (view) {
+          view.setMist(false);
+          this.floatText(view.x, view.y - 84 * view.scaleY, '冰雾驱散！', 0x0284c7, 26, 800);
+        }
+        break;
+      }
+      case 'scoreBoost': {
+        sfx.play('fast');
+        const { W, field } = this.L;
+        this.floatText(W / 2, field.y + field.h * 0.52, `龙息狂热！${ev.seconds}秒得分 1.5×`, PALETTE.carrotDark, 32, 1100);
+        this.pet?.cheer(34);
+        break;
+      }
       case 'end':
         this.finish();
         break;
@@ -1460,7 +1526,8 @@ export class BattleScene extends Phaser.Scene {
     const outfit = outfits > 0 ? ((m.id * 7 + m.kind * 3) % (outfits + 1)) - 1 : -1;
     const variant = m.variant ?? 'normal';
     const sc = this.L.monsterScale * (variant === 'big' ? 1.16 : variant === 'fast' ? 0.88 : 1);
-    const view = new MonsterView(this, pos.x, pos.y, m.id, m.wordId, m.kind, sc, labelMode, outfit, variant);
+    const view = new MonsterView(this, pos.x, pos.y, m.id, m.wordId, m.kind, sc, labelMode, outfit, variant, !!m.armored);
+    if (m.mist) view.setMist(true);
     view.setDepth(10);
     view.on('pointerdown', () => this.battle.tapMonster(m.id));
     this.views.set(m.id, view);
@@ -1878,6 +1945,7 @@ export class BattleScene extends Phaser.Scene {
     const xpBefore = ctx().engine.xp;
     ctx().engine.addXp(xpGain);
     this.logSession(win ? 'win' : 'lose', xpGain);
+    syncStreakFreeze(ctx().engine, ctx().platform.now());
     if (win && this.boss) this.bossDown();
     ctx().save();
 

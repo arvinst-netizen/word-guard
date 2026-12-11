@@ -18,6 +18,8 @@ export interface MonsterState {
   wordId: string;
   kind: number;
   variant?: MonsterVariant;
+  armored?: boolean;
+  mist?: boolean;
   retry?: boolean;
   decoy?: boolean;
 }
@@ -58,6 +60,11 @@ export type BattleEvent =
   | { type: 'spawn'; monster: MonsterState }
   | { type: 'call'; monsterId: number; wordId: string }
   | { type: 'defeat'; monsterId: number; wordId: string; outcome: Outcome; gain: DefeatGain }
+  | { type: 'armorBreak'; monsterId: number; wordId: string; gain: DefeatGain }
+  | { type: 'finalWave' }
+  | { type: 'bossMist'; monsterId: number }
+  | { type: 'mistClear'; monsterId: number }
+  | { type: 'scoreBoost'; seconds: number }
   | {
       type: 'wrongTap';
       monsterId: number;
@@ -95,10 +102,12 @@ export interface BattleDeps {
   rng: Rng;
   pickWord: (onScreen: Set<string>, recent: string[]) => string | null;
   canSpawn?: (wordId: string, onScreen: Set<string>) => boolean;
-  onAnswer: (wordId: string, skill: Skill, outcome: Outcome) => void;
+  onAnswer: (wordId: string, skill: Skill, outcome: Outcome, reactSec?: number) => void;
   shield?: number;
   startEnergy?: number;
   freezeBonus?: number;
+  scoreBoost?: boolean;
+  extraSpellChance?: number;
 }
 
 export interface BattleSummary {
@@ -176,6 +185,8 @@ export class Battle {
   freezeUntil = 0;
   shield = 0;
   enraged = false;
+  finalWave = false;
+  scoreBoostUntil = 0;
   pace = 1;
   private form: number[] = [];
   private nextId = 1;
@@ -199,6 +210,10 @@ export class Battle {
     return this.time < this.freezeUntil;
   }
 
+  get scoreBoosted(): boolean {
+    return this.time < this.scoreBoostUntil;
+  }
+
   selectSkill(skill: StartSkill): void {
     if (this.time > 0 || this.answers.length > 0) return;
     this.startSkill = skill;
@@ -215,6 +230,10 @@ export class Battle {
   useSkill(): void {
     if (!this.skillReady) return;
     this.energy = 0;
+    if (this.deps.scoreBoost) {
+      this.scoreBoostUntil = this.time + 8;
+      this.events.push({ type: 'scoreBoost', seconds: 8 });
+    }
     if (this.startSkill === 'reveal') {
       const c = this.call!;
       c.revealed = true;
@@ -368,10 +387,23 @@ export class Battle {
     this.events.push({ type: 'flee', monsterId: m.id });
   }
 
+  clearMist(monsterId: number): boolean {
+    const m = this.monsters.find((x) => x.id === monsterId);
+    if (!m || !m.mist) return false;
+    m.mist = false;
+    this.events.push({ type: 'mistClear', monsterId });
+    return true;
+  }
+
   tapMonster(monsterId: number): void {
-    if (this.result || this.mode === 'spell' || !this.call || this.stunned) return;
+    if (this.result || this.mode === 'spell') return;
     const m = this.monsters.find((x) => x.id === monsterId);
     if (!m) return;
+    if (m.mist) {
+      this.clearMist(monsterId);
+      return;
+    }
+    if (!this.call || this.stunned) return;
     if (m.wordId === this.call.wordId) {
       this.resolveHit(m);
       return;
@@ -480,14 +512,36 @@ export class Battle {
   private resolveHit(m: MonsterState): void {
     const c = this.call!;
     const clean = c.wrongs === 0 && !c.hinted;
-    const outcome: Outcome = clean && !c.retry ? 'perfect' : 'recovered';
     const elapsed = this.time - c.startedAt;
+    const mult = (this.finalWave ? 1.5 : 1) * (this.scoreBoosted ? 1.5 : 1);
+
+    // 精英护盾怪：首次命中震碎护盾并击退，保留到后续再次击破
+    if (m.armored && this.mode !== 'spell') {
+      m.armored = false;
+      m.x = Math.max(m.x, Math.min(0.98, m.x + 0.22));
+      this.call = null;
+      this.nextCallAt = this.time + CALL_DELAY;
+      this.combo = clean ? this.combo + 1 : 0;
+      this.bestCombo = Math.max(this.bestCombo, this.combo);
+      if (clean) this.energy = Math.min(5, this.energy + 1);
+      const points = Math.round(50 * mult);
+      this.score += points;
+      this.events.push({
+        type: 'armorBreak',
+        monsterId: m.id,
+        wordId: m.wordId,
+        gain: { points, combo: this.combo, fast: elapsed <= 3 },
+      });
+      return;
+    }
+
+    const outcome: Outcome = clean && !c.retry ? 'perfect' : 'recovered';
     this.reactions.push(elapsed);
     this.removeMonster(m.id);
     this.call = null;
     this.nextCallAt = this.time + CALL_DELAY;
     this.answers.push({ wordId: m.wordId, outcome, retry: c.retry || undefined });
-    this.deps.onAnswer(m.wordId, this.skill, outcome);
+    this.deps.onAnswer(m.wordId, this.skill, outcome, elapsed);
 
     this.combo = clean ? this.combo + 1 : 0;
     this.bestCombo = Math.max(this.bestCombo, this.combo);
@@ -499,7 +553,7 @@ export class Battle {
       ? Math.min(Math.max(0, this.combo - 1), SCORING.comboCap) * SCORING.comboStep
       : 0;
     const bonus = outcome === 'perfect' ? VARIANTS[m.variant ?? 'normal'].bonus : 0;
-    const points = base + comboPts + (fast ? SCORING.fast : 0) + bonus;
+    const points = Math.round((base + comboPts + (fast ? SCORING.fast : 0) + bonus) * mult);
     this.score += points;
 
     this.adapt(+(outcome === 'perfect' && (this.mode === 'spell' ? elapsed <= 12 : elapsed <= 3)));
@@ -520,6 +574,11 @@ export class Battle {
     if (this.level.boss && !this.enraged && this.bossHp > 0 && this.bossHp <= this.level.monsters / 2) {
       this.enraged = true;
       this.events.push({ type: 'enrage' });
+      const mistTarget = this.monsters.find((x) => !x.decoy && !x.mist);
+      if (mistTarget) {
+        mistTarget.mist = true;
+        this.events.push({ type: 'bossMist', monsterId: mistTarget.id });
+      }
     }
   }
 
@@ -642,7 +701,21 @@ export class Battle {
       wordId = picked;
       kind = Math.floor(rng() * 4);
       variant = this.pickVariant();
+      if (
+        this.mode !== 'spell' &&
+        !lvl.timeLimitSec &&
+        !lvl.eachOnce &&
+        lvl.stage >= 2 &&
+        (variant === 'normal' || variant === 'big') &&
+        rng() < 0.12
+      ) {
+        extra = { armored: true };
+      }
       this.spawned += 1;
+      if (!lvl.timeLimitSec && lvl.monsters >= 8 && !this.finalWave && this.spawned === lvl.monsters - 3) {
+        this.finalWave = true;
+        this.events.push({ type: 'finalWave' });
+      }
     } else if (needDecoy) {
       const picked = this.deps.pickWord(excludeSet(), this.recent);
       if (!picked) {
@@ -710,7 +783,7 @@ export class Battle {
       tiles: this.mode === 'spell' ? this.makeTiles(target.wordId, blank) : [],
       progress: this.mode === 'spell' ? nextBlankIndex(blank, 0) : 0,
       blank,
-      maxWrongs: this.mode === 'spell' ? maxSpellWrongs(blankCount) : 1,
+      maxWrongs: this.mode === 'spell' ? maxSpellWrongs(blankCount) + (this.deps.extraSpellChance ?? 0) : 1,
       startedAt: this.time,
       retry: !!target.retry,
     };

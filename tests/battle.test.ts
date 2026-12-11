@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Battle, type BattleEvent } from '../src/core/battle/battle';
 import { LEVELS, customDictationLevel, dictationLevel, getCourse, parseCustomWordList, type LevelDef } from '../src/core/content/levels';
+import { pickExamDrills } from '../src/core/content/exam-drills';
+import { wordFamily } from '../src/core/content/word-families';
 import { WORD_LOOKALIKE, wordById, wordVisualGroup } from '../src/core/content/words';
+import { claimParentGoal, parentGoalProgress, setParentGoal } from '../src/core/parent';
 import { isVowelSlot, splitSyllables } from '../src/core/phonics';
 import { applyPlacementAnswers, type PlacementAnswer } from '../src/core/placement';
 import { buildChallengeLevel, buildReviewLevel, buildWeakWordsLevel, reviewCandidateCount } from '../src/core/progress';
 import { LearningEngine, emptyLearnerData, parseLearnerData } from '../src/core/learning/engine';
-import { petState, unlockedPetOutfits } from '../src/core/rewards';
+import { petPerk, petState, streakInfo, syncStreakFreeze, unlockedPetOutfits } from '../src/core/rewards';
+import { computeHeatmap } from '../src/core/stats';
 import { matchesSpokenWord } from '../src/game/speech-rec';
 import { createRng } from '../src/core/rng';
 import { createBattleSession } from '../src/core/session';
@@ -301,5 +305,187 @@ describe('新功能：上海中考路线、自定义听写、自然拼读、挑�
     expect(matchesSpokenWord('apple', ['Apple!'])).toBe(true);
     expect(matchesSpokenWord('umbrella', ['umbrela'])).toBe(true);
     expect(matchesSpokenWord('cat', ['dog'])).toBe(false);
+  });
+});
+
+describe('一二梯队升级：FSRS、护签盾、热力图、亲子约定、塔防机制与中考辨析', () => {
+  const DAY = 86_400_000;
+
+  it('轻量 FSRS：秒答比慢答增长更高稳定性，遗忘后保留残余稳定度，可提取率随时间下降', () => {
+    const e = new LearningEngine(emptyLearnerData(NOW));
+    const fast = e.record('apple', 'recognize', 'perfect', NOW, 1.1);
+    const slow = e.record('banana', 'recognize', 'perfect', NOW, 5.2);
+    expect(fast.stab).toBeGreaterThan(slow.stab!);
+    expect(fast.due).toBeGreaterThan(slow.due);
+
+    const rNow = e.retrievability('apple', 'recognize', NOW);
+    const rLater = e.retrievability('apple', 'recognize', NOW + 5 * DAY);
+    expect(rNow).toBeCloseTo(1, 2);
+    expect(rLater).toBeLessThan(rNow);
+
+    // 多次答对后再遗忘，稳定性不会直接归零（防 ease hell）
+    for (let i = 1; i <= 3; i++) e.record('apple', 'recognize', 'perfect', NOW + i * DAY, 1.5);
+    const beforeMiss = e.stat('apple', 'recognize')!.stab!;
+    const afterMiss = e.record('apple', 'recognize', 'missed', NOW + 6 * DAY);
+    expect(afterMiss.box).toBe(0);
+    expect(afterMiss.stab!).toBeGreaterThan(0.2);
+    expect(afterMiss.stab!).toBeLessThan(beforeMiss);
+  });
+
+  it('连胜护签盾：连学 3 天自动获盾，昨天漏签自动消耗保住连胜，90 天热力图标记保护日', () => {
+    const e = new LearningEngine(emptyLearnerData(NOW));
+    // 在 5、4、3、2 天前打卡（昨天漏签）
+    for (const d of [5, 4, 3, 2]) {
+      e.logSession({
+        at: NOW - d * DAY,
+        level: 'yle-starters-u1-1',
+        result: 'win',
+        stars: 3,
+        secs: 60,
+        answers: 10,
+        perfect: 9,
+        missed: 0,
+        wrong: 1,
+        reactMs: 2000,
+        combo: 5,
+        score: 300,
+      });
+    }
+    // 第 2 天前结束时同步，满 3 天获得 1 张护签盾
+    expect(syncStreakFreeze(e, NOW - 2 * DAY)).toBe(true);
+    expect(e.data.freezes).toBe(1);
+
+    // 今天打开：昨天漏签但前天有打卡，自动消耗 1 张护签盾保住连胜
+    const st = streakInfo(e, NOW);
+    expect(st.usedFreezeYesterday).toBe(true);
+    expect(st.freezes).toBe(0);
+    expect(st.days).toBe(5);
+
+    const heat = computeHeatmap(e, NOW, 12);
+    expect(heat.length).toBe(84);
+    expect(heat.some((c) => c.frozen)).toBe(true);
+    expect(heat.filter((c) => c.answers > 0).length).toBe(4);
+  });
+
+  it('亲子约定目标：实时统计进度、支持持久化与确认兑现', () => {
+    const e = new LearningEngine(emptyLearnerData(NOW));
+    setParentGoal(e, 'sessions', 2, '周末看电影', NOW);
+    expect(parentGoalProgress(e)?.done).toBe(false);
+    e.logSession({
+      at: NOW + 1000,
+      level: 'yle-starters-u1-1',
+      result: 'win',
+      stars: 3,
+      secs: 50,
+      answers: 8,
+      perfect: 8,
+      missed: 0,
+      wrong: 0,
+      reactMs: 1800,
+      combo: 8,
+      score: 400,
+    });
+    e.logSession({
+      at: NOW + 2000,
+      level: 'yle-starters-u1-2',
+      result: 'win',
+      stars: 3,
+      secs: 50,
+      answers: 8,
+      perfect: 8,
+      missed: 0,
+      wrong: 0,
+      reactMs: 1800,
+      combo: 8,
+      score: 400,
+    });
+    const prog = parentGoalProgress(e)!;
+    expect(prog.have).toBe(2);
+    expect(prog.done).toBe(true);
+    expect(prog.reward).toBe('周末看电影');
+
+    const back = new LearningEngine(parseLearnerData(e.serialize())!);
+    expect(parentGoalProgress(back)?.done).toBe(true);
+    expect(claimParentGoal(back)).toBe(true);
+    expect(parentGoalProgress(back)?.claimed).toBe(true);
+  });
+
+  it('塔防深化：最后一波警报、护甲精英两段击破、Boss 冰雾驱散、宠物三物种专属本领', () => {
+    // 1. 三物种专属本领
+    expect(petPerk(5, 0).scoreBoost).toBe(true); // 小龙 1.5× 狂热
+    expect(petPerk(3, 1).bonusShield).toBe(1); // 小狐 开局护盾
+    expect(petPerk(3, 2).extraSpellChance).toBe(1); // 小猫头鹰 拼写多 1 次机会
+    expect(petPerk(5, 2).freeze).toBeGreaterThan(petPerk(5, 0).freeze);
+
+    // 2. 最后一波事件（普通听音关最后 3 怪触发 finalWave）
+    const lvl = LEVELS.find((l) => l.id === 'yle-starters-u1-1')!;
+    const { battle } = makeBattle(lvl, 3);
+    let sawFinalWave = false;
+    for (let i = 0; i < 400 && !battle.result; i++) {
+      battle.update(0.1);
+      for (const ev of battle.drainEvents()) {
+        if (ev.type === 'finalWave') sawFinalWave = true;
+      }
+      if (battle.call) battle.tapMonster(battle.call.monsterId);
+    }
+    expect(sawFinalWave).toBe(true);
+
+    // 3. 护甲精英两段击破 + 击退
+    const s2 = LEVELS.find((l) => l.stage === 2 && l.mode === 'listen')!;
+    const { battle: b2 } = makeBattle(s2, 4);
+    const call2 = runUntilCall(b2);
+    const target2 = b2.monsters.find((m) => m.id === call2.monsterId)!;
+    target2.armored = true;
+    target2.x = 0.6;
+    const xBefore = target2.x;
+    b2.tapMonster(target2.id);
+    const evs2 = b2.drainEvents();
+    expect(evs2.some((e) => e.type === 'armorBreak' && e.monsterId === target2.id)).toBe(true);
+    expect(target2.armored).toBe(false);
+    expect(target2.x).toBeGreaterThan(xBefore);
+    // 等待下一次点名该怪后第二击击败
+    let defeated2 = false;
+    for (let i = 0; i < 200 && !defeated2; i++) {
+      b2.update(0.1);
+      if (b2.call) {
+        const cid = b2.call.monsterId;
+        b2.tapMonster(cid);
+        if (b2.drainEvents().some((e) => e.type === 'defeat' && e.monsterId === target2.id)) {
+          defeated2 = true;
+        }
+      }
+    }
+    expect(defeated2).toBe(true);
+
+    // 4. Boss 冰雾：点带冰雾的小怪先驱散不扣血
+    const bossLvl = LEVELS.find((l) => l.boss)!;
+    const { battle: b3 } = makeBattle(bossLvl, 7);
+    const call3 = runUntilCall(b3);
+    const m3 = b3.monsters.find((m) => m.id === call3.monsterId)!;
+    m3.mist = true;
+    const hBefore = b3.hearts;
+    b3.tapMonster(m3.id);
+    expect(b3.drainEvents().some((e) => e.type === 'mistClear' && e.monsterId === m3.id)).toBe(true);
+    expect(m3.mist).toBe(false);
+    expect(b3.hearts).toBe(hBefore);
+  });
+
+  it('词族联想索引与上海中考专项辨析/词性转换题库', () => {
+    const fam = wordFamily('act');
+    expect(fam.length).toBeGreaterThanOrEqual(2);
+    expect(fam.some((w) => w.en === 'active' || w.en === 'actor' || w.en === 'action')).toBe(true);
+
+    const rng = createRng(42);
+    const conf = pickExamDrills('confusable', 10, rng);
+    const wf = pickExamDrills('wordform', 10, rng);
+    expect(conf.length).toBe(10);
+    expect(wf.length).toBe(10);
+    for (const item of [...conf, ...wf]) {
+      expect(item.options.length).toBe(4);
+      expect(new Set(item.options).size).toBe(4);
+      expect(item.answer).toBeGreaterThanOrEqual(0);
+      expect(item.answer).toBeLessThan(4);
+      expect(item.tip.length).toBeGreaterThan(4);
+    }
   });
 });

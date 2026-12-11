@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { courseArtStage, pickArtForStage } from '../../core/content/art';
 import { getCourse, type RouteId } from '../../core/content/levels';
 import { wordById, WORDS } from '../../core/content/words';
-import { addDailyBonus, limitStatus, makeParentQuiz } from '../../core/parent';
+import { addDailyBonus, claimParentGoal, limitStatus, makeParentQuiz, parentGoalProgress } from '../../core/parent';
 import { placementLabel } from '../../core/placement';
 import { buildChallengeLevel, continueTarget, reviewCandidateCount } from '../../core/progress';
 import {
@@ -19,6 +19,7 @@ import {
   rankForXp,
   RANKS,
   streakInfo,
+  syncStreakFreeze,
   unlockedOutfitCount,
   unlockedPetOutfits,
   wordsToNextOutfit,
@@ -109,6 +110,9 @@ export class MenuScene extends Phaser.Scene {
     }
 
     const engine = ctx().engine;
+    const now = ctx().platform.now();
+    if (syncStreakFreeze(engine, now)) ctx().save();
+    this.makeParentGoalBanner(W / 2, portrait ? titleY + 132 : titleY + 114, portrait);
     this.makePet(W / 2, portrait ? H * 0.45 + 58 : H * 0.52 + 54, portrait);
     this.makeBadge(W / 2, portrait ? H * 0.535 : H * 0.645);
 
@@ -240,47 +244,52 @@ export class MenuScene extends Phaser.Scene {
       });
     }
 
-    // 更多玩法快捷条：自定义听写 / 90秒挑战 / 双人PK
+    // 更多玩法快捷条：自定义听写 / 90秒挑战 / 双人PK / 中考辨析
     const extraY = portrait ? btnY + (next ? 252 : 272) : btnY + 70;
-    const extraW = portrait ? 196 : 210;
-    const extraGap = portrait ? 12 : 16;
-    makeButton(
-      this,
-      W / 2 - (extraW + extraGap),
-      extraY,
-      extraW,
-      46,
-      '粘贴词表听写',
-      () => openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId })),
-      { fill: 0xe8f3ff, textColor: PALETTE.ink, fontSize: 18, icon: 'pencil' },
-    );
-    makeButton(
-      this,
-      W / 2,
-      extraY,
-      extraW,
-      46,
-      '90秒守卫挑战',
-      () => {
-        if (lim.over) {
-          this.showRest();
-          return;
-        }
-        const lvl = buildChallengeLevel(engine);
-        this.scene.start('battle', { levelId: lvl.id });
+    const extraW = portrait ? 164 : 186;
+    const extraGap = portrait ? 8 : 12;
+    const extraStart = W / 2 - (extraW * 4 + extraGap * 3) / 2 + extraW / 2;
+    const extraItems: { label: string; fill: number; icon: IconName; onClick: () => void }[] = [
+      {
+        label: portrait ? '粘贴听写' : '粘贴词表听写',
+        fill: 0xe8f3ff,
+        icon: 'pencil',
+        onClick: () => openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId })),
       },
-      { fill: 0xffe4cc, textColor: PALETTE.ink, fontSize: 18, icon: 'bolt' },
-    );
-    makeButton(
-      this,
-      W / 2 + (extraW + extraGap),
-      extraY,
-      extraW,
-      46,
-      '亲子双人PK',
-      () => this.scene.start('duel'),
-      { fill: 0xe6f7ed, textColor: PALETTE.ink, fontSize: 18, icon: 'star' },
-    );
+      {
+        label: portrait ? '90秒挑战' : '90秒守卫挑战',
+        fill: 0xffe4cc,
+        icon: 'bolt',
+        onClick: () => {
+          if (lim.over) {
+            this.showRest();
+            return;
+          }
+          const lvl = buildChallengeLevel(engine);
+          this.scene.start('battle', { levelId: lvl.id });
+        },
+      },
+      {
+        label: portrait ? '双人PK' : '亲子双人PK',
+        fill: 0xe6f7ed,
+        icon: 'star',
+        onClick: () => this.scene.start('duel'),
+      },
+      {
+        label: portrait ? '中考辨析' : '中考词形辨析',
+        fill: 0xf3e8ff,
+        icon: 'tasks',
+        onClick: () => this.scene.start('exam-drill'),
+      },
+    ];
+    extraItems.forEach((item, i) => {
+      makeButton(this, extraStart + i * (extraW + extraGap), extraY, extraW, 46, item.label, item.onClick, {
+        fill: item.fill,
+        textColor: PALETTE.ink,
+        fontSize: portrait ? 16 : 17,
+        icon: item.icon,
+      });
+    });
 
     const pl = engine.data.placement;
     const footer = lim.over
@@ -515,18 +524,20 @@ export class MenuScene extends Phaser.Scene {
     layer.add(
       this.add.text(cx, y0 + 80, '多认识单词，蛋会孵出来，还会一点点长大', textStyle(19, PALETTE.inkSoft)).setOrigin(0.5),
     );
+    const SPECIES_TAGS = ['技能 1.5× 得分狂热', '成长送开局护盾', '冰冻加长+拼写多1机会'];
     PET_KINDS.forEach((info, kind) => {
       const px = x0 + pw * ((kind + 0.5) / 3);
-      const py = y0 + 250;
-      layer.add(new PetView(this, px, py, kind, 0, 1.25));
-      layer.add(this.add.text(px, py + 26, `会孵出${info.name}`, textStyle(19, PALETTE.ink)).setOrigin(0.5));
+      const py = y0 + 236;
+      layer.add(new PetView(this, px, py, kind, 0, 1.2));
+      layer.add(this.add.text(px, py + 24, `会孵出${info.name}`, textStyle(19, PALETTE.ink)).setOrigin(0.5));
+      layer.add(this.add.text(px, py + 48, SPECIES_TAGS[kind] ?? '', textStyle(14, PALETTE.carrotDark)).setOrigin(0.5));
       layer.add(
         makeButton(
           this,
           px,
-          py + 78,
+          py + 92,
           Math.min(170, pw / 3 - 16),
-          52,
+          50,
           '就选它',
           () => {
             ctx().engine.data.pet = { kind, at: ctx().platform.now() };
@@ -597,8 +608,8 @@ export class MenuScene extends Phaser.Scene {
         : `再点亮 ${pet.toNext} 张图鉴卡，就长成「${pet.nextTitle}」`;
     layer.add(this.add.text(cx, barY + 36, desc, textStyle(20, PALETTE.ink)).setOrigin(0.5));
 
-    const curPerk = petPerk(pet.stage);
-    const nextPerk = maxed ? curPerk : petPerk(pet.stage + 1);
+    const curPerk = petPerk(pet.stage, pet.kind);
+    const nextPerk = maxed ? curPerk : petPerk(pet.stage + 1, pet.kind);
     const perkLine = curPerk.text
       ? `本领：${curPerk.text}`
       : nextPerk.text
@@ -778,19 +789,88 @@ export class MenuScene extends Phaser.Scene {
     return { layer, x0, y0, cx: W / 2 };
   }
 
+  private makeParentGoalBanner(cx: number, y: number, portrait: boolean): void {
+    const engine = ctx().engine;
+    const g = parentGoalProgress(engine);
+    if (!g || g.claimed) return;
+    const bw = Math.min(viewW(this) - 36, portrait ? 580 : 540);
+    const bh = 46;
+    const c = this.add.container(cx, y).setDepth(30);
+    const bg = this.add.graphics();
+    bg.fillStyle(PALETTE.ink, 1);
+    bg.fillRoundedRect(-bw / 2 - 3, -bh / 2 - 3, bw + 6, bh + 6, 20);
+    bg.fillStyle(g.done ? PALETTE.sun : 0xfff8e6, 1);
+    bg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 17);
+    const pct = Math.min(1, g.have / Math.max(1, g.target));
+    if (!g.done && pct > 0) {
+      bg.fillStyle(0xd8f5d9, 1);
+      bg.fillRoundedRect(-bw / 2, -bh / 2, Math.max(24, bw * pct), bh, 17);
+    }
+    c.add(bg);
+    const label = g.done
+      ? `🎉 亲子约定达成！点此兑现：${g.reward}`
+      : `🎯 约定：${g.have}/${g.target} ${g.unitLabel} → ${g.reward}`;
+    const txt = this.add.text(0, 0, label, textStyle(18, PALETTE.ink)).setOrigin(0.5);
+    if (txt.width > bw - 26) txt.setScale((bw - 26) / txt.width);
+    c.add(txt);
+    c.setSize(bw, bh);
+    if (g.done) {
+      c.setInteractive({ useHandCursor: true });
+      this.tweens.add({ targets: c, scale: 1.03, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      c.on('pointerup', () => {
+        if (isDialogOpen()) return;
+        const q = makeParentQuiz(Math.random);
+        openTextDialog({
+          title: '家长确认兑现奖励',
+          message: `孩子已完成约定（奖励：${g.reward}）！请家长回答 ${q.question} 确认已兑现：`,
+          text: '',
+          readOnly: false,
+          short: true,
+          placeholder: '写答案',
+          buttons: [
+            {
+              label: '确认兑现',
+              primary: true,
+              onClick: async (val, setStatus) => {
+                if (Number(val.trim()) === q.answer) {
+                  claimParentGoal(engine);
+                  await ctx().save();
+                  track('parent_goal_claim', { type: g.type });
+                  ctx().platform.sfx.play('win');
+                  this.scene.restart();
+                  return true;
+                }
+                setStatus('不对哦，请家长来确认');
+                return false;
+              },
+            },
+          ],
+        });
+      });
+    }
+  }
+
   private showDaily(): void {
     const engine = ctx().engine;
     const now = ctx().platform.now();
     const daily = dailyStatus(engine, now);
     const st = streakInfo(engine, now);
     const pw = Math.min(viewW(this) - 32, 540);
-    const { layer, x0, y0, cx } = this.openPanel(pw, 470, '今日任务');
+    const { layer, x0, y0, cx } = this.openPanel(pw, 512, '今日任务');
 
     const streakText = st.days > 0 ? `已经连续学习 ${st.days} 天${st.today ? '' : '，今天还没学哦'}` : '今天开始，每天来守一会儿家';
-    layer.add(this.add.text(cx, y0 + 78, streakText, textStyle(19, PALETTE.inkSoft)).setOrigin(0.5));
+    layer.add(this.add.text(cx, y0 + 74, streakText, textStyle(19, PALETTE.inkSoft)).setOrigin(0.5));
+    const freezeMsg = st.usedFreezeYesterday
+      ? `🛡️ 护签盾刚刚帮你保住了连胜！（剩余 ${st.freezes}/2 张）`
+      : `🛡️ 护签盾：${st.freezes}/2 张（每连续学习 3 天自动获 1 张，漏学自动保连胜）`;
+    const ft = this.add
+      .text(cx, y0 + 102, freezeMsg, textStyle(15, st.usedFreezeYesterday ? PALETTE.good : 0x3b82f6))
+      .setOrigin(0.5);
+    if (ft.width > pw - 36) ft.setScale((pw - 36) / ft.width);
+    layer.add(ft);
 
     daily.tasks.forEach((task, i) => {
-      const ty = y0 + 132 + i * 68;
+      const ty = y0 + 158 + i * 68;
       const g = this.add.graphics();
       g.fillStyle(task.done ? 0xd8f5d9 : PALETTE.white, 1);
       g.fillRoundedRect(x0 + 24, ty - 28, pw - 48, 56, 14);
@@ -806,7 +886,7 @@ export class MenuScene extends Phaser.Scene {
       );
     });
 
-    const chestY = y0 + 132 + 204 + 14;
+    const chestY = y0 + 158 + 204 + 14;
     const canClaim = daily.allDone && !daily.claimed;
     const chestLabel = daily.claimed
       ? '今天的宝箱开过啦，明天再来'
@@ -848,7 +928,7 @@ export class MenuScene extends Phaser.Scene {
     if (canClaim) {
       this.tweens.add({ targets: chestBtn, scale: 1.04, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-    layer.add(makeButton(this, cx, y0 + 470 - 40, 140, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
+    layer.add(makeButton(this, cx, y0 + 512 - 38, 140, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
   }
 
   private showRank(): void {

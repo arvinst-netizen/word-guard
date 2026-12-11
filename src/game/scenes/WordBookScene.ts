@@ -7,6 +7,7 @@ import {
   themeDef,
   type AlbumThemeId,
 } from '../../core/content/themes';
+import { wordFamily } from '../../core/content/word-families';
 import { speakTexts, wordById } from '../../core/content/words';
 import type { Mastery } from '../../core/learning/engine';
 import { collectionCounts, wordCardState } from '../../core/rewards';
@@ -486,6 +487,16 @@ export class WordBookScene extends Phaser.Scene {
         const [first, ...rest] = speakTexts(w);
         ctx().platform.speech.say(first);
         for (const t of rest) ctx().platform.speech.say(t, { interrupt: false });
+        if (!speakMode) {
+          const fam = wordFamily(w.id);
+          if (fam.length) {
+            const famText = `词族联想（${w.en}）：${fam.slice(0, 4).map((f) => `${f.en} ${f.short}`).join(' · ')}`;
+            speakStatus.setVisible(true).setStyle({ backgroundColor: '#2563ebee' }).setText(famText);
+            if (speakStatus.width > W - 36) speakStatus.setScale((W - 36) / speakStatus.width);
+            else speakStatus.setScale(1);
+            this.time.delayedCall(3200, () => speakStatus.active && speakStatus.setVisible(false));
+          }
+        }
         if (speakMode) {
           this.time.delayedCall(950, () => {
             if (!this.scene.isActive()) return;

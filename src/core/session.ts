@@ -26,7 +26,8 @@ export function createBattleSession(
   now: () => number,
   opts: { shield?: number } = {},
 ): Battle {
-  const perk = petPerk(petState(engine)?.stage ?? 0);
+  const pet = petState(engine);
+  const perk = petPerk(pet?.stage ?? 0, pet?.kind);
   const onceQueue = level.eachOnce ? shuffle([...level.wordIds], rng) : null;
   const skill = level.mode === 'spell' ? 'spell' : 'recognize';
 
@@ -77,9 +78,11 @@ export function createBattleSession(
       return engine.pick(pool.filter(ok), skill, now(), rng, onScreen, recent);
     },
     canSpawn: (wordId, onScreen) => makeConflictFilter(onScreen)(wordId),
-    onAnswer: (wordId, sk, outcome) => engine.record(wordId, sk, outcome, now()),
-    shield: opts.shield,
+    onAnswer: (wordId, sk, outcome, reactSec) => engine.record(wordId, sk, outcome, now(), reactSec),
+    shield: (opts.shield ?? 0) + perk.bonusShield,
     startEnergy: perk.energy,
     freezeBonus: perk.freeze,
+    scoreBoost: perk.scoreBoost,
+    extraSpellChance: perk.extraSpellChance,
   });
 }

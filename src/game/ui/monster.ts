@@ -14,6 +14,8 @@ export class MonsterView extends Phaser.GameObjects.Container {
   private body_: Phaser.GameObjects.Container;
   private highlight: MonsterHighlight = 'none';
   private ringTween?: Phaser.Tweens.Tween;
+  private armorG?: Phaser.GameObjects.Container;
+  private mistG?: Phaser.GameObjects.Container;
   private signW = 82;
   private signH = 76;
 
@@ -28,6 +30,7 @@ export class MonsterView extends Phaser.GameObjects.Container {
     labelMode: MonsterLabelMode = 'auto',
     outfit = -1,
     variant: MonsterVariant = 'normal',
+    armored = false,
   ) {
     super(scene, x, y);
     this.monsterId = monsterId;
@@ -190,6 +193,22 @@ export class MonsterView extends Phaser.GameObjects.Container {
       this.body_.add(bolt);
     }
 
+    if (armored) {
+      this.armorG = scene.add.container(0, 0);
+      const ag = scene.add.graphics();
+      ag.lineStyle(5, 0x38bdf8, 0.9);
+      ag.strokeEllipse(0, 32, 96, 80);
+      ag.fillStyle(0x38bdf8, 0.14);
+      ag.fillEllipse(0, 32, 96, 80);
+      // 小盾徽章
+      ag.fillStyle(PALETTE.ink, 1);
+      ag.fillRoundedRect(-48, 22, 24, 22, 6);
+      ag.fillStyle(0x38bdf8, 1);
+      ag.fillRoundedRect(-45, 25, 18, 16, 4);
+      this.armorG.add(ag);
+      this.body_.add(this.armorG);
+    }
+
     this.setScale(scale);
     this.setSize(Math.max(118, this.signW + 16), 174);
     this.setInteractive({ useHandCursor: true });
@@ -247,6 +266,47 @@ export class MonsterView extends Phaser.GameObjects.Container {
       yoyo: true,
       repeat: 1,
     });
+  }
+
+  breakArmor(): void {
+    const ag = this.armorG;
+    this.armorG = undefined;
+    if (!ag) return;
+    this.scene.tweens.add({
+      targets: ag,
+      scale: 1.8,
+      alpha: 0,
+      duration: 280,
+      ease: 'Quad.easeOut',
+      onComplete: () => ag.destroy(),
+    });
+  }
+
+  setMist(on: boolean): void {
+    if (on) {
+      if (this.mistG) return;
+      const mc = this.scene.add.container(0, -9 - this.signH / 2);
+      const mg = this.scene.add.graphics();
+      mg.fillStyle(0xdbeafe, 0.94);
+      mg.fillRoundedRect(-this.signW / 2 - 4, -this.signH / 2 - 4, this.signW + 8, this.signH + 8, 16);
+      mg.lineStyle(4, 0x38bdf8, 1);
+      mg.strokeRoundedRect(-this.signW / 2 - 4, -this.signH / 2 - 4, this.signW + 8, this.signH + 8, 16);
+      mc.add(mg);
+      mc.add(this.scene.add.text(0, 0, '冰雾！点破', textStyle(17, 0x1d4ed8)).setOrigin(0.5));
+      this.body_.add(mc);
+      this.mistG = mc;
+      this.scene.tweens.add({ targets: mc, scale: { from: 0.4, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+    } else if (this.mistG) {
+      const mc = this.mistG;
+      this.mistG = undefined;
+      this.scene.tweens.add({
+        targets: mc,
+        scale: 1.5,
+        alpha: 0,
+        duration: 220,
+        onComplete: () => mc.destroy(),
+      });
+    }
   }
 
   pop(onDone?: () => void): void {

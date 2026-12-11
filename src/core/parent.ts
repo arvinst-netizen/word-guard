@@ -1,5 +1,6 @@
 import { getCourse, unitLevels, type LevelDef } from './content/levels';
-import type { LearningEngine } from './learning/engine';
+import type { LearningEngine, ParentGoalRecord } from './learning/engine';
+import { collectionCounts } from './rewards';
 import type { Rng } from './rng';
 
 export const LIMIT_PRESETS = [0, 10, 15, 20, 30, 45] as const;
@@ -86,4 +87,76 @@ export function schoolNextLevel(engine: LearningEngine): LevelDef | null {
     return null;
   }
   return unitLevels(sc.course, sc.unit).find((l) => engine.levelStars(l.id) === 0) ?? null;
+}
+
+export interface ParentGoalStatus {
+  type: ParentGoalRecord['type'];
+  have: number;
+  target: number;
+  reward: string;
+  done: boolean;
+  claimed: boolean;
+  unitLabel: string;
+  summary: string;
+}
+
+export function setParentGoal(
+  engine: LearningEngine,
+  type: ParentGoalRecord['type'],
+  target: number,
+  reward: string,
+  now: number,
+): void {
+  const c = collectionCounts(engine);
+  const baseCount = type === 'cards' ? c.lit : 0;
+  engine.data.goal = {
+    type,
+    target: Math.max(1, Math.round(target)),
+    reward: reward.trim().slice(0, 30) || '亲子奖励',
+    baseCount,
+    createdAt: now,
+  };
+}
+
+export function clearParentGoal(engine: LearningEngine): void {
+  delete engine.data.goal;
+}
+
+export function claimParentGoal(engine: LearningEngine): boolean {
+  if (!engine.data.goal || engine.data.goal.claimed) return false;
+  engine.data.goal.claimed = true;
+  return true;
+}
+
+export function parentGoalProgress(engine: LearningEngine): ParentGoalStatus | null {
+  const g = engine.data.goal;
+  if (!g) return null;
+  let have = 0;
+  let unitLabel = '';
+  if (g.type === 'cards') {
+    have = Math.max(0, collectionCounts(engine).lit - g.baseCount);
+    unitLabel = '张图鉴卡';
+  } else if (g.type === 'sessions') {
+    have = (engine.data.sessions ?? []).filter((s) => s.at >= g.createdAt && s.result === 'win').length;
+    unitLabel = '关';
+  } else {
+    const secs = (engine.data.sessions ?? [])
+      .filter((s) => s.at >= g.createdAt)
+      .reduce((sum, s) => sum + s.secs, 0);
+    have = Math.round(secs / 60);
+    unitLabel = '分钟';
+  }
+  const done = have >= g.target;
+  const shown = Math.min(have, g.target);
+  const action = g.type === 'cards' ? '新点亮' : g.type === 'sessions' ? '过关' : '学习';
+  return {
+    type: g.type,
+    have,
+    target: g.target,
+    reward: g.reward,
+    done,
+    claimed: !!g.claimed,
+    unitLabel,
+    summary: `${action} ${shown}/${g.target} ${unitLabel} → ${g.reward}`,
+  };
 }

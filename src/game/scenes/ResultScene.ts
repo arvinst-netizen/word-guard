@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { BattleAnswer, BattleSummary } from '../../core/battle/battle';
 import { courseArtStage, setArtStage } from '../../core/content/art';
 import { getLevel, nextLevel, type LevelDef } from '../../core/content/levels';
+import { wordFamily } from '../../core/content/word-families';
 import { speakTexts, wordById } from '../../core/content/words';
 import { isLevelUnlocked } from '../../core/progress';
 import {
@@ -461,6 +462,14 @@ export class ResultScene extends Phaser.Scene {
       if (zh.width > pw - 40) zh.setScale((pw - 40) / zh.width);
       card.add(zh);
 
+      const fam = wordFamily(w.id);
+      if (fam.length) {
+        const famStr = `词族联想：${fam.slice(0, 4).map((f) => `${f.en}(${f.short})`).join(' · ')}`;
+        const ft = this.add.text(0, py + 116, famStr, textStyle(15, 0x2563eb, FONT_PLAIN)).setOrigin(0.5);
+        if (ft.width > pw - 36) ft.setScale((pw - 36) / ft.width);
+        card.add(ft);
+      }
+
       const sayWord = () => {
         const [first, ...rest] = speakTexts(w);
         ctx().platform.speech.say(first);
@@ -624,8 +633,8 @@ export class ResultScene extends Phaser.Scene {
 
     const hatched = fromStage === 0;
     layer.add(this.add.text(W / 2, H / 2 - 215 + 48, hatched ? '蛋孵出来了！' : '小伙伴长大了！', textStyle(38, PALETTE.carrotDark)).setOrigin(0.5));
-    const perk = petPerk(toStage);
-    const newPerk = perk.text && perk.text !== petPerk(fromStage).text;
+    const perk = petPerk(toStage, pet.kind);
+    const newPerk = perk.text && perk.text !== petPerk(fromStage, pet.kind).text;
     const desc = hatched
       ? `是一只${PET_KINDS[pet.kind].name}宝宝！多认识单词，它会越长越大`
       : `${pet.name}长成了「${PET_STAGES[toStage].title}」`;

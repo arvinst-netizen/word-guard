@@ -12,6 +12,10 @@ export interface WordSkillStat {
   lastSeen: number;
   due: number;
   first?: number;
+  /** FSRS 记忆稳定性（天） */
+  stab?: number;
+  /** FSRS 记忆难度（1–10，默认 5） */
+  diff?: number;
 }
 
 export type WordRecord = Partial<Record<Skill, WordSkillStat>>;
@@ -66,6 +70,15 @@ export interface PetRecord {
   outfit?: number;
 }
 
+export interface ParentGoalRecord {
+  type: 'cards' | 'sessions' | 'minutes';
+  target: number;
+  reward: string;
+  baseCount: number;
+  createdAt: number;
+  claimed?: boolean;
+}
+
 export interface LearnerData {
   version: 1;
   createdAt: number;
@@ -78,6 +91,10 @@ export interface LearnerData {
   limit?: TimeLimitSetting;
   school?: SchoolProgress;
   pet?: PetRecord;
+  freezes?: number;
+  frozenDays?: string[];
+  freezeMilestone?: number;
+  goal?: ParentGoalRecord;
 }
 
 const MINUTE = 60_000;
@@ -141,6 +158,12 @@ export function parseLearnerData(raw: string | null): LearnerData | null {
           due: finiteNum(s.due),
         };
         if (typeof s.first === 'number' && s.first > 0) entry.first = s.first;
+        if (typeof s.stab === 'number' && Number.isFinite(s.stab) && s.stab > 0) {
+          entry.stab = Math.min(365, Math.max(0.005, s.stab));
+        }
+        if (typeof s.diff === 'number' && Number.isFinite(s.diff)) {
+          entry.diff = Math.min(10, Math.max(1, s.diff));
+        }
         clean[sk] = entry;
       }
     }
@@ -239,6 +262,35 @@ export function parseLearnerData(raw: string | null): LearnerData | null {
     }
   }
 
+  if (typeof d.freezes === 'number' && Number.isFinite(d.freezes)) {
+    out.freezes = clampInt(d.freezes, 0, 5);
+  }
+  if (Array.isArray(d.frozenDays)) {
+    out.frozenDays = d.frozenDays
+      .filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(x))
+      .slice(-60);
+  }
+  if (typeof d.freezeMilestone === 'number' && Number.isFinite(d.freezeMilestone)) {
+    out.freezeMilestone = clampInt(d.freezeMilestone, 0, 10_000);
+  }
+  const goal = d.goal as Record<string, unknown> | undefined;
+  if (
+    goal &&
+    typeof goal === 'object' &&
+    (goal.type === 'cards' || goal.type === 'sessions' || goal.type === 'minutes') &&
+    typeof goal.reward === 'string' &&
+    goal.reward.trim()
+  ) {
+    out.goal = {
+      type: goal.type,
+      target: clampInt(goal.target, 1, 10_000),
+      reward: goal.reward.trim().slice(0, 30),
+      baseCount: clampInt(goal.baseCount, 0, 1e7),
+      createdAt: finiteNum(goal.createdAt),
+      ...(goal.claimed === true ? { claimed: true } : {}),
+    };
+  }
+
   return out;
 }
 
@@ -253,7 +305,7 @@ export class LearningEngine {
     return this.data.words[wordId]?.[skill];
   }
 
-  record(wordId: string, skill: Skill, outcome: Outcome, now: number): WordSkillStat {
+  record(wordId: string, skill: Skill, outcome: Outcome, now: number, reactSec?: number): WordSkillStat {
     const rec = (this.data.words[wordId] ??= {});
     const st: WordSkillStat = rec[skill] ?? {
       box: 0,
@@ -263,28 +315,73 @@ export class LearningEngine {
       lastSeen: 0,
       due: 0,
       first: now,
+      stab: 0,
+      diff: 5,
     };
+    const prevLast = st.lastSeen;
+    const prevStab = st.stab ?? (st.box > 0 ? Math.max(0.05, BOX_DELAYS[st.box] / DAY) : 0);
+    let diff = st.diff ?? 5;
+    let stab = prevStab;
+
     st.seen += 1;
     st.lastSeen = now;
+
     if (outcome === 'perfect') {
       st.perfect += 1;
       st.box = Math.min(5, st.box + 1);
+      const fast = reactSec !== undefined && reactSec > 0 && reactSec <= 2.5;
+      // 轻量 FSRS 难度均值回归，消除 SM-2 难度地狱
+      diff = Math.max(1, Math.min(10, diff * 0.88 + 5 * 0.12 + (fast ? -0.55 : -0.15)));
+      if (stab <= 0.05) {
+        stab = fast ? 0.5 : 0.12;
+      } else {
+        const elapsedDays = prevLast > 0 ? Math.max(0, (now - prevLast) / DAY) : stab;
+        const r = Math.pow(1 + elapsedDays / (9 * Math.max(0.05, stab)), -1);
+        const factor = 1 + (11 - diff) * (fast ? 0.24 : 0.16) * (1.25 - 0.5 * r);
+        stab = Math.min(60, Math.max(stab * 1.25, stab * factor));
+      }
+      if (st.box === 1) {
+        st.due = now + (fast ? 30 * MINUTE : 10 * MINUTE);
+      } else {
+        const fsrsDays = Math.max(BOX_DELAYS[st.box] / DAY * 0.75, stab);
+        st.due = now + Math.round(Math.min(60, fsrsDays) * DAY);
+      }
     } else if (outcome === 'recovered') {
       st.box = Math.max(0, st.box - 1);
+      diff = Math.min(10, diff + 0.45);
+      stab = Math.max(0.08, stab * 0.65);
+      st.due = st.box === 0 ? now : now + Math.round(Math.min(BOX_DELAYS[st.box], Math.max(10 * MINUTE, stab * DAY)));
     } else {
       st.missed += 1;
       st.box = 0;
+      diff = Math.min(10, diff + 0.95);
+      // 保留残余稳定性，后续重新答对时恢复更快
+      stab = Math.max(0.02, stab * 0.25);
+      st.due = now;
     }
-    st.due = now + BOX_DELAYS[st.box];
+
+    st.stab = Number(stab.toFixed(3));
+    st.diff = Number(diff.toFixed(2));
     rec[skill] = st;
     return st;
+  }
+
+  /** FSRS 记忆提取概率 R(t, S) ∈ (0, 1] */
+  retrievability(wordId: string, skill: Skill, now: number): number {
+    const st = this.stat(wordId, skill);
+    if (!st || st.lastSeen <= 0) return 0;
+    const s = Math.max(0.05, st.stab ?? (st.box > 0 ? BOX_DELAYS[st.box] / DAY : 0.05));
+    const elapsedDays = Math.max(0, (now - st.lastSeen) / DAY);
+    return Math.pow(1 + elapsedDays / (9 * s), -1);
   }
 
   weight(wordId: string, skill: Skill, now: number): number {
     const st = this.stat(wordId, skill);
     if (!st) return 3;
     const inv = 5 - st.box;
-    return now >= st.due ? 4 + inv * 1.5 : 0.5 + inv * 0.4;
+    const r = this.retrievability(wordId, skill, now);
+    const forgetBoost = (1 - r) * 3;
+    return now >= st.due ? 4 + inv * 1.5 + forgetBoost : 0.4 + inv * 0.35 + forgetBoost * 0.4;
   }
 
   pick(

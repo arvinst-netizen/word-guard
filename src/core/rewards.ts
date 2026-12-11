@@ -44,14 +44,74 @@ function activeDaySet(engine: LearningEngine): Set<string> {
   return days;
 }
 
-export function streakInfo(engine: LearningEngine, now: number): { days: number; today: boolean } {
+export interface StreakInfo {
+  days: number;
+  today: boolean;
+  freezes: number;
+  usedFreezeYesterday: boolean;
+}
+
+const MAX_FREEZES = 2;
+
+export function syncStreakFreeze(engine: LearningEngine, now: number): boolean {
   const days = activeDaySet(engine);
+  const frozen = new Set(engine.data.frozenDays ?? []);
+  const yestKey = dayKey(now - DAY_MS);
+  const twoDaysAgoKey = dayKey(now - 2 * DAY_MS);
+  let changed = false;
+
+  // 若昨天漏签但前天有打卡/护签，且背包有护签盾，自动消耗 1 张保住连胜
+  if (
+    !days.has(yestKey) &&
+    !frozen.has(yestKey) &&
+    (days.has(twoDaysAgoKey) || frozen.has(twoDaysAgoKey)) &&
+    (engine.data.freezes ?? 0) > 0
+  ) {
+    engine.data.freezes = Math.max(0, (engine.data.freezes ?? 0) - 1);
+    frozen.add(yestKey);
+    engine.data.frozenDays = [...frozen].slice(-60);
+    changed = true;
+  }
+
+  // 计算当前连胜并按每满 3 天自动奖励 1 张护签盾（最多存 2 张）
   const today = days.has(dayKey(now));
   let count = 0;
-  for (let ts = today ? now : now - DAY_MS; days.has(dayKey(ts)); ts -= DAY_MS) {
+  for (let ts = today ? now : now - DAY_MS; days.has(dayKey(ts)) || frozen.has(dayKey(ts)); ts -= DAY_MS) {
     count++;
   }
-  return { days: count, today };
+  const activeCount = [...days].length;
+  const milestone = Math.floor(count / 3);
+  const prevMilestone = engine.data.freezeMilestone ?? 0;
+  if (activeCount >= 3 && milestone > prevMilestone) {
+    const cur = engine.data.freezes ?? 0;
+    if (cur < MAX_FREEZES) {
+      engine.data.freezes = Math.min(MAX_FREEZES, cur + (milestone - prevMilestone));
+    }
+    engine.data.freezeMilestone = milestone;
+    changed = true;
+  } else if (count < 3 && prevMilestone > 0) {
+    engine.data.freezeMilestone = 0;
+    changed = true;
+  }
+  return changed;
+}
+
+export function streakInfo(engine: LearningEngine, now: number): StreakInfo {
+  syncStreakFreeze(engine, now);
+  const days = activeDaySet(engine);
+  const frozen = new Set(engine.data.frozenDays ?? []);
+  const today = days.has(dayKey(now));
+  const yestKey = dayKey(now - DAY_MS);
+  let count = 0;
+  for (let ts = today ? now : now - DAY_MS; days.has(dayKey(ts)) || frozen.has(dayKey(ts)); ts -= DAY_MS) {
+    count++;
+  }
+  return {
+    days: count,
+    today,
+    freezes: engine.data.freezes ?? 0,
+    usedFreezeYesterday: !days.has(yestKey) && frozen.has(yestKey),
+  };
 }
 
 export function isUnitCompleted(engine: LearningEngine, courseId: string, unit: number): boolean {
@@ -243,13 +303,48 @@ export function unlockedPetOutfits(engine: LearningEngine): number {
 export interface PetPerk {
   energy: number;
   freeze: number;
+  bonusShield: number;
+  scoreBoost: boolean;
+  extraSpellChance: number;
   text: string;
 }
 
-export function petPerk(stage: number): PetPerk {
-  if (stage >= 5) return { energy: 3, freeze: 2, text: '开局带 3 点能量，冰冻多 2 秒' };
-  if (stage >= 4) return { energy: 2, freeze: 2, text: '开局带 2 点能量，冰冻多 2 秒' };
-  if (stage >= 3) return { energy: 2, freeze: 0, text: '开局带 2 点能量' };
-  if (stage >= 2) return { energy: 1, freeze: 0, text: '开局带 1 点能量' };
-  return { energy: 0, freeze: 0, text: '' };
+export function petPerk(stage: number, kind?: number): PetPerk {
+  const energy = stage >= 5 ? 3 : stage >= 3 ? 2 : stage >= 2 ? 1 : 0;
+  if (kind === 0) {
+    // 小龙：烈焰龙息（放技能附带 8 秒 1.5× 得分狂热）
+    const scoreBoost = stage >= 3;
+    const freeze = stage >= 4 ? 2 : 0;
+    const parts: string[] = [];
+    if (energy) parts.push(`开局带 ${energy} 能量`);
+    if (scoreBoost) parts.push('放技能享 1.5 倍得分狂热');
+    if (freeze) parts.push(`冰冻 +${freeze} 秒`);
+    return { energy, freeze, bonusShield: 0, scoreBoost, extraSpellChance: 0, text: parts.join('，') };
+  }
+  if (kind === 1) {
+    // 小狐：灵巧闪避（开局自带 1 面免费护盾）
+    const bonusShield = stage >= 3 ? 1 : 0;
+    const freeze = stage >= 5 ? 2 : 0;
+    const parts: string[] = [];
+    if (energy) parts.push(`开局带 ${energy} 能量`);
+    if (bonusShield) parts.push('开局自带 1 面免费护盾');
+    if (freeze) parts.push(`冰冻 +${freeze} 秒`);
+    return { energy, freeze, bonusShield, scoreBoost: false, extraSpellChance: 0, text: parts.join('，') };
+  }
+  if (kind === 2) {
+    // 小猫头鹰：智慧夜视（冰冻更久 + 拼写多 1 次机会）
+    const freeze = stage >= 4 ? 3 : stage >= 2 ? 2 : 0;
+    const extraSpellChance = stage >= 3 ? 1 : 0;
+    const parts: string[] = [];
+    if (energy) parts.push(`开局带 ${energy} 能量`);
+    if (freeze) parts.push(`冰冻 +${freeze} 秒`);
+    if (extraSpellChance) parts.push('拼写多 1 次容错机会');
+    return { energy, freeze, bonusShield: 0, scoreBoost: false, extraSpellChance, text: parts.join('，') };
+  }
+  // 默认兼容
+  const freeze = stage >= 4 ? 2 : 0;
+  const text = energy
+    ? `开局带 ${energy} 点能量${freeze ? `，冰冻多 ${freeze} 秒` : ''}`
+    : '';
+  return { energy, freeze, bonusShield: 0, scoreBoost: false, extraSpellChance: 0, text };
 }
