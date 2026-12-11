@@ -540,7 +540,7 @@ class WebSfxAdapter implements SfxAdapter {
     arp.forEach((f, i) => {
       tone(f, now + 0.08 + i * 0.11, 0.42, 0.09, 'triangle');
     });
-    // Radiant golden chime chord when comet lights up "单词守卫 2.0" (t ≈ 1.02s)
+    // Radiant golden chime chord when comet lights up "单词守卫 3.0" (t ≈ 1.02s)
     for (const f of [1046.5, 1318.5, 1567.98, 2349.32]) {
       tone(f, now + 1.02, 1.15, 0.075, 'sine');
     }

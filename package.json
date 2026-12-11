@@ -1,6 +1,6 @@
 {
   "name": "word-guard",
-  "version": "0.1.0",
+  "version": "3.0.0",
   "description": "单词守卫 - 英语学习小游戏原型",
   "scripts": {
     "test": "vitest run",

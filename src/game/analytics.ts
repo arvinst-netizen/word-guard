@@ -5,6 +5,7 @@ const OPT_OUT_KEY = 'word-guard:stats-off';
 const QUEUE_KEY = 'word-guard:stats-queue';
 const FIRST_DAY_KEY = 'word-guard:first-day';
 declare const __BUILD_ID__: string | undefined;
+export const APP_VERSION = '3.0';
 export const BUILD_ID = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
 
 function readLS(key: string): string | null {
@@ -119,6 +120,7 @@ export function track(event: string, props: Record<string, unknown> = {}): void 
       ...props,
       distinct_id: testerId(),
       day_n: dayIndex(),
+      version: APP_VERSION,
       build: BUILD_ID,
       $process_person_profile: false,
       $geoip_disable: true,

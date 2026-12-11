@@ -1,5 +1,5 @@
 import { computeStats, formatStatsText } from '../core/stats';
-import { BUILD_ID, testerId, track } from './analytics';
+import { APP_VERSION, BUILD_ID, testerId, track } from './analytics';
 import { ctx } from './context';
 import { copyText, isDialogOpen } from './ui/dialog';
 
@@ -22,7 +22,7 @@ function deviceSummary(): string {
     (navigator as Navigator & { standalone?: boolean }).standalone
       ? ' · 主屏幕打开'
       : '';
-  return `${os} · ${browser}${standalone} · 屏幕 ${screen.width}×${screen.height} · 版本 ${BUILD_ID}`;
+  return `${os} · ${browser}${standalone} · 屏幕 ${screen.width}×${screen.height} · 版本 ${APP_VERSION} (${BUILD_ID})`;
 }
 
 const CATEGORIES = ['遇到问题', '想要的功能', '内容有错', '其他'] as const;

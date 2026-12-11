@@ -24,7 +24,7 @@ import {
   unlockedPetOutfits,
   wordsToNextOutfit,
 } from '../../core/rewards';
-import { track } from '../analytics';
+import { APP_VERSION, track } from '../analytics';
 import { ctx } from '../context';
 import { openCustomDictationDialog } from '../custom-dictation';
 import { openFeedbackDialog } from '../feedback';
@@ -34,7 +34,6 @@ import {
   drawBackdrop,
   drawBoard,
   FONT_EN,
-  getSkin,
   isPortrait,
   isTeenSkin,
   PALETTE,
@@ -67,61 +66,79 @@ export class MenuScene extends Phaser.Scene {
     drawBackdrop(this);
 
     const teen = isTeenSkin();
+    const grassY = portrait ? H * 0.56 : H * 0.56;
     const g = this.add.graphics();
     g.fillStyle(teen ? 0x162238 : PALETTE.grassA, 1);
-    g.fillRect(0, H * 0.62, W, H * 0.38);
+    g.fillRect(0, grassY, W, H - grassY);
     g.fillStyle(teen ? 0x1d2d4a : PALETTE.grassB, 1);
     for (let i = 0; i < 4; i++) {
-      g.fillRect(0, H * 0.62 + i * H * 0.1 + H * 0.05, W, H * 0.04);
+      g.fillRect(0, grassY + i * H * 0.1 + H * 0.04, W, H * 0.036);
     }
 
-    const titleY = portrait ? H * 0.17 : H * 0.18;
+    // 标题区：单词守卫 + 3.0 金色徽章
+    const titleY = portrait ? H * 0.145 : 108;
+    const titleGroup = this.add.container(W / 2, titleY);
     const title = this.add
       .text(
-        W / 2,
-        titleY,
+        0,
+        0,
         '单词守卫',
-        textStyle(portrait ? 104 : 92, teen ? PALETTE.white : PALETTE.ink, undefined, {
+        textStyle(portrait ? 94 : 80, teen ? PALETTE.white : PALETTE.ink, undefined, {
           stroke: teen ? '#38bdf8' : '#ffffff',
           strokeThickness: teen ? 10 : 12,
         }),
       )
       .setOrigin(0.5);
+    titleGroup.add(title);
+
+    const bx = title.width / 2 + 26;
+    const by = portrait ? -32 : -26;
+    const badgeG = this.add.graphics();
+    badgeG.fillStyle(PALETTE.ink, 1);
+    badgeG.fillRoundedRect(bx - 30, by - 18, 60, 36, 14);
+    badgeG.fillStyle(PALETTE.sun, 1);
+    badgeG.fillRoundedRect(bx - 27, by - 15, 54, 30, 11);
+    titleGroup.add(badgeG);
+    titleGroup.add(this.add.text(bx, by, APP_VERSION, textStyle(21, PALETTE.ink, FONT_EN)).setOrigin(0.5));
+
     this.add
-      .text(W / 2, titleY + (portrait ? 84 : 72), teen ? 'WORD GUARD · TEEN' : 'WORD  GUARD', textStyle(28, teen ? 0x7dd3fc : PALETTE.carrotDark, FONT_EN, { letterSpacing: 8 }))
+      .text(
+        W / 2,
+        titleY + (portrait ? 68 : 54),
+        teen ? `WORD GUARD · TEEN ${APP_VERSION}` : `WORD  GUARD · ${APP_VERSION}`,
+        textStyle(portrait ? 24 : 22, teen ? 0x7dd3fc : PALETTE.carrotDark, FONT_EN, { letterSpacing: 6 }),
+      )
       .setOrigin(0.5);
     this.tweens.add({
-      targets: title,
-      y: titleY - 6,
-      duration: 1400,
+      targets: titleGroup,
+      y: titleY - 5,
+      duration: 1500,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
     });
 
-    const showcase = ['apple', 'panda', 'bus', 'grape'];
-    const count = portrait ? 3 : 4;
-    for (let i = 0; i < count; i++) {
-      if (portrait && i === 1) continue;
-      const mx = W * ((i + 0.5) / count);
-      const my = portrait ? H * 0.47 : H * 0.55;
-      const outfits = unlockedOutfitCount(knownWordCount(ctx().engine));
-      new MonsterView(this, mx, my, -1 - i, showcase[i], i, portrait ? 0.95 : 0.9, 'auto', outfits - 1 - i).disableInteractive();
-    }
-
+    // 主角舞台：左右 2 只对称守卫小怪陪伴中间宠物，避免画面拥挤
     const engine = ctx().engine;
     const now = ctx().platform.now();
     if (syncStreakFreeze(engine, now)) ctx().save();
-    this.makeParentGoalBanner(W / 2, portrait ? titleY + 132 : titleY + 114, portrait);
-    this.makePet(W / 2, portrait ? H * 0.45 + 58 : H * 0.52 + 54, portrait);
-    this.makeBadge(W / 2, portrait ? H * 0.535 : H * 0.645);
+    const outfits = unlockedOutfitCount(knownWordCount(engine));
+    const sideOffsets = portrait ? [W * 0.17, W * 0.83] : [W * 0.24, W * 0.76];
+    const sideWords = ['apple', 'panda'];
+    sideOffsets.forEach((mx, idx) => {
+      const my = portrait ? H * 0.43 : 352;
+      new MonsterView(this, mx, my, -1 - idx, sideWords[idx], idx * 2, portrait ? 0.86 : 0.82, 'auto', outfits - 1 - idx).disableInteractive();
+    });
 
-    const btnY = portrait ? H * 0.615 : H * 0.755;
+    this.makeParentGoalBanner(W / 2, portrait ? titleY + 114 : titleY + 94, portrait);
+    this.makePet(W / 2, portrait ? H * 0.44 + 44 : 374, portrait);
+    this.makeBadge(W / 2, portrait ? H * 0.53 : 426, portrait);
+
     const seenCount = engine.seenWordIds().length;
-    const placeLabel = engine.data.placement ? '重新测水平' : '水平测试';
+    const placeLabel = engine.data.placement ? '重测水平' : '水平测试';
     const goRoute = (route: RouteId) => this.scene.start('levels', { route });
-    const next = continueTarget(engine, ctx().platform.now());
-    const lim = limitStatus(engine, ctx().platform.now());
+    const next = continueTarget(engine, now);
+    const lim = limitStatus(engine, now);
     const onContinue = () =>
       lim.over ? this.showRest() : next && this.scene.start('battle', { levelId: next.level.id });
 
@@ -145,123 +162,309 @@ export class MenuScene extends Phaser.Scene {
       );
     }
 
+    // 下半区：柔和圆角主操作坞（Action Dock），两层清晰信息层级
+    const dockW = portrait ? Math.min(W - 36, 640) : 880;
+    const dockTop = portrait ? H * 0.572 : 458;
+    const dockH = portrait ? (next ? 298 : 230) : 196;
+    const dockX = W / 2 - dockW / 2;
+    const dockG = this.add.graphics();
+    dockG.fillStyle(teen ? 0x0f172a : PALETTE.ink, teen ? 0.45 : 0.14);
+    dockG.fillRoundedRect(dockX + 4, dockTop + 6, dockW, dockH, 26);
+    dockG.fillStyle(teen ? 0x1e293b : 0xfff8e8, teen ? 0.92 : 0.94);
+    dockG.fillRoundedRect(dockX, dockTop, dockW, dockH, 26);
+    dockG.lineStyle(3.5, teen ? 0x475569 : PALETTE.ink, teen ? 0.9 : 0.85);
+    dockG.strokeRoundedRect(dockX, dockTop, dockW, dockH, 26);
+
+    const openMoreModes = () => this.showMoreModes(lim.over);
+
     if (next) {
-      const contLabel = lim.over ? '今天学够啦' : next.review ? '先复习' : '继续';
-      const dueCount = next.review ? reviewCandidateCount(engine, ctx().platform.now()) : 0;
+      const contLabel = lim.over ? '今天学够啦' : next.review ? '先复习' : '继续守家';
+      const dueCount = next.review ? reviewCandidateCount(engine, now) : 0;
       const contSub = lim.over ? undefined : next.review ? `${dueCount} 个到期词待复习` : next.level.title;
       if (portrait) {
         const contBtn = makeButton(
           this,
           W / 2,
-          btnY,
-          400,
-          92,
+          dockTop + 64,
+          dockW - 56,
+          86,
           contLabel,
           onContinue,
           lim.over
-            ? { fontSize: 36, fill: 0x8fc98f }
-            : { fontSize: 34, icon: 'play', subtitle: contSub },
+            ? { fontSize: 34, fill: 0x8fc98f }
+            : { fontSize: 32, icon: 'play', subtitle: contSub },
         );
-        this.tweens.add({ targets: contBtn, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        makeButton(this, W / 2 - 104, btnY + 102, 196, 72, '剑桥版', () => goRoute('cambridge'), {
+        this.tweens.add({ targets: contBtn, scale: 1.03, duration: 760, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        const halfW = (dockW - 72) / 2;
+        makeButton(this, W / 2 - halfW / 2 - 8, dockTop + 156, halfW, 66, '剑桥版', () => goRoute('cambridge'), {
           fill: 0xffb26b,
-          textColor: PALETTE.ink,
-          fontSize: 30,
-        });
-        makeButton(this, W / 2 + 104, btnY + 102, 196, 72, '沪教版', () => goRoute('shanghai'), {
-          fill: 0x5b8def,
-          fontSize: 30,
-        });
-        makeButton(this, W / 2 - 104, btnY + 188, 196, 64, placeLabel, () => this.scene.start('placement'), {
-          fill: PALETTE.sun,
-          textColor: PALETTE.ink,
-          fontSize: 26,
-        });
-        makeButton(this, W / 2 + 104, btnY + 188, 196, 64, '图鉴', () => this.scene.start('wordbook'), {
-          fill: PALETTE.board,
           textColor: PALETTE.ink,
           fontSize: 28,
         });
+        makeButton(this, W / 2 + halfW / 2 + 8, dockTop + 156, halfW, 66, '沪教版', () => goRoute('shanghai'), {
+          fill: 0x5b8def,
+          fontSize: 28,
+        });
+        const subW = (dockW - 84) / 3;
+        const subY = dockTop + 236;
+        makeButton(this, W / 2 - subW - 14, subY, subW, 56, '单词图鉴', () => this.scene.start('wordbook'), {
+          fill: PALETTE.board,
+          textColor: PALETTE.ink,
+          fontSize: 21,
+        });
+        makeButton(this, W / 2, subY, subW, 56, placeLabel, () => this.scene.start('placement'), {
+          fill: PALETTE.sun,
+          textColor: PALETTE.ink,
+          fontSize: 21,
+        });
+        makeButton(this, W / 2 + subW + 14, subY, subW, 56, '特训玩法', openMoreModes, {
+          fill: 0xe8f3ff,
+          textColor: PALETTE.ink,
+          fontSize: 21,
+          icon: 'bolt',
+        });
       } else {
+        const row1Y = dockTop + 60;
         const contBtn = makeButton(
           this,
           W / 2,
-          btnY + 4,
-          300,
-          84,
+          row1Y,
+          324,
+          80,
           contLabel,
           onContinue,
           lim.over
-            ? { fontSize: 32, fill: 0x8fc98f }
-            : { fontSize: 32, icon: 'play', subtitle: contSub },
+            ? { fontSize: 30, fill: 0x8fc98f }
+            : { fontSize: 30, icon: 'play', subtitle: contSub },
         );
-        this.tweens.add({ targets: contBtn, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        makeButton(this, W / 2 - 252, btnY, 180, 76, '剑桥版', () => goRoute('cambridge'), {
+        this.tweens.add({ targets: contBtn, scale: 1.03, duration: 760, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        makeButton(this, W / 2 - 288, row1Y, 218, 72, '剑桥版', () => goRoute('cambridge'), {
           fill: 0xffb26b,
-          textColor: PALETTE.ink,
-          fontSize: 30,
-        });
-        makeButton(this, W / 2 + 252, btnY, 180, 76, '沪教版', () => goRoute('shanghai'), {
-          fill: 0x5b8def,
-          fontSize: 30,
-        });
-        makeButton(this, W / 2 - 440, btnY, 172, 68, placeLabel, () => this.scene.start('placement'), {
-          fill: PALETTE.sun,
-          textColor: PALETTE.ink,
-          fontSize: 24,
-        });
-        makeButton(this, W / 2 + 440, btnY, 172, 68, '图鉴', () => this.scene.start('wordbook'), {
-          fill: PALETTE.board,
           textColor: PALETTE.ink,
           fontSize: 28,
         });
+        makeButton(this, W / 2 + 288, row1Y, 218, 72, '沪教版', () => goRoute('shanghai'), {
+          fill: 0x5b8def,
+          fontSize: 28,
+        });
+        const row2Y = dockTop + 144;
+        makeButton(this, W / 2 - 266, row2Y, 246, 52, '单词图鉴', () => this.scene.start('wordbook'), {
+          fill: PALETTE.board,
+          textColor: PALETTE.ink,
+          fontSize: 22,
+        });
+        makeButton(this, W / 2, row2Y, 246, 52, placeLabel, () => this.scene.start('placement'), {
+          fill: PALETTE.sun,
+          textColor: PALETTE.ink,
+          fontSize: 22,
+        });
+        makeButton(this, W / 2 + 266, row2Y, 246, 52, '特训玩法', openMoreModes, {
+          fill: 0xe8f3ff,
+          textColor: PALETTE.ink,
+          fontSize: 22,
+          icon: 'bolt',
+        });
       }
     } else if (portrait) {
-      makeButton(this, W / 2, btnY, 400, 88, '剑桥版', () => goRoute('cambridge'), { fontSize: 38 });
-      makeButton(this, W / 2, btnY + 104, 400, 88, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 38 });
-      makeButton(this, W / 2 - 104, btnY + 204, 196, 68, placeLabel, () => this.scene.start('placement'), {
+      const halfW = (dockW - 72) / 2;
+      makeButton(this, W / 2 - halfW / 2 - 8, dockTop + 72, halfW, 84, '剑桥版', () => goRoute('cambridge'), { fontSize: 32 });
+      makeButton(this, W / 2 + halfW / 2 + 8, dockTop + 72, halfW, 84, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 32 });
+      const subW = (dockW - 84) / 3;
+      const subY = dockTop + 168;
+      makeButton(this, W / 2 - subW - 14, subY, subW, 58, placeLabel, () => this.scene.start('placement'), {
         fill: PALETTE.sun,
         textColor: PALETTE.ink,
-        fontSize: 26,
+        fontSize: 21,
       });
-      makeButton(this, W / 2 + 104, btnY + 204, 196, 68, '图鉴', () => this.scene.start('wordbook'), {
+      makeButton(this, W / 2, subY, subW, 58, '单词图鉴', () => this.scene.start('wordbook'), {
         fill: PALETTE.board,
         textColor: PALETTE.ink,
-        fontSize: 28,
+        fontSize: 21,
+      });
+      makeButton(this, W / 2 + subW + 14, subY, subW, 58, '特训玩法', openMoreModes, {
+        fill: 0xe8f3ff,
+        textColor: PALETTE.ink,
+        fontSize: 21,
+        icon: 'bolt',
       });
     } else {
-      makeButton(this, W / 2 - 140, btnY, 260, 88, '剑桥版', () => goRoute('cambridge'), { fontSize: 36 });
-      makeButton(this, W / 2 + 140, btnY, 260, 88, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 36 });
-      makeButton(this, W / 2 - 450, btnY, 200, 72, placeLabel, () => this.scene.start('placement'), {
+      const row1Y = dockTop + 60;
+      makeButton(this, W / 2 - 178, row1Y, 326, 78, '剑桥版', () => goRoute('cambridge'), { fontSize: 32 });
+      makeButton(this, W / 2 + 178, row1Y, 326, 78, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 32 });
+      const row2Y = dockTop + 144;
+      makeButton(this, W / 2 - 266, row2Y, 246, 52, placeLabel, () => this.scene.start('placement'), {
         fill: PALETTE.sun,
         textColor: PALETTE.ink,
-        fontSize: 26,
+        fontSize: 22,
       });
-      makeButton(this, W / 2 + 450, btnY, 200, 72, '图鉴', () => this.scene.start('wordbook'), {
+      makeButton(this, W / 2, row2Y, 246, 52, '单词图鉴', () => this.scene.start('wordbook'), {
         fill: PALETTE.board,
         textColor: PALETTE.ink,
-        fontSize: 28,
+        fontSize: 22,
+      });
+      makeButton(this, W / 2 + 266, row2Y, 246, 52, '特训玩法', openMoreModes, {
+        fill: 0xe8f3ff,
+        textColor: PALETTE.ink,
+        fontSize: 22,
+        icon: 'bolt',
       });
     }
 
-    // 更多玩法快捷条：自定义听写 / 90秒挑战 / 双人PK / 中考辨析
-    const extraY = portrait ? btnY + (next ? 252 : 272) : btnY + 70;
-    const extraW = portrait ? 164 : 186;
-    const extraGap = portrait ? 8 : 12;
-    const extraStart = W / 2 - (extraW * 4 + extraGap * 3) / 2 + extraW / 2;
-    const extraItems: { label: string; fill: number; icon: IconName; onClick: () => void }[] = [
+    const pl = engine.data.placement;
+    const footer = lim.over
+      ? `今天已经学了 ${Math.round(lim.used)} 分钟，明天再来 · 已认识 ${seenCount} 个词 · v${APP_VERSION}`
+      : next
+        ? `已认识 ${seenCount} / ${WORDS.length} 个单词 · ${next.review ? '今天有到期复习词' : '下一关：' + next.level.title} · v${APP_VERSION}`
+        : (seenCount === 0 ? `${WORDS.length} 个单词等你来认识` : `已认识 ${seenCount} / ${WORDS.length} 个单词`) +
+          (pl ? ` · 水平：${placementLabel(pl.band)}` : seenCount === 0 ? ' · 建议先做个水平测试' : '') +
+          ` · v${APP_VERSION}`;
+
+    const footerY = portrait ? Math.min(H - 36, dockTop + dockH + 34) : Math.min(H - 26, dockTop + dockH + 30);
+    const footerText = this.add
+      .text(W / 2, footerY, footer, textStyle(18, teen ? 0xcbd5e1 : PALETTE.ink))
+      .setOrigin(0.5);
+    if (footerText.width > W - 40) footerText.setScale((W - 40) / footerText.width);
+
+    // 极简顶栏（左 2 右 2，横竖屏均零重叠）
+    ctx().platform.music.setMood('calm');
+    const topY = portrait ? 50 : 40;
+    makeButton(this, 84, topY, 128, 44, '学习记录', () => this.scene.start('stats'), {
+      fill: PALETTE.board,
+      textColor: PALETTE.ink,
+      fontSize: 19,
+    });
+    makeButton(this, 200, topY, 88, 44, '声音', () => this.showAudioPanel(), {
+      fill: PALETTE.board,
+      textColor: PALETTE.ink,
+      fontSize: 19,
+    });
+    makeButton(
+      this,
+      W - 172,
+      topY,
+      104,
+      44,
+      teen ? '少年风' : '童趣风',
+      () => {
+        setSkin(teen ? 'kid' : 'teen');
+        this.scene.restart();
+      },
+      { fill: teen ? 0x334155 : PALETTE.board, textColor: teen ? PALETTE.white : PALETTE.ink, fontSize: 18 },
+    );
+    makeButton(this, W - 62, topY, 84, 44, '反馈', () => openFeedbackDialog(), {
+      fill: PALETTE.sun,
+      textColor: PALETTE.ink,
+      fontSize: 19,
+    });
+  }
+
+  private showAudioPanel(): void {
+    const c = ctx();
+    const speech = c.platform.speech;
+    const pw = Math.min(viewW(this) - 32, 480);
+    const ph = 360;
+    const { layer, y0, cx } = this.openPanel(pw, ph, '声音与发音设置');
+
+    let musicBtn: Phaser.GameObjects.Container | undefined;
+    let sfxBtn: Phaser.GameObjects.Container | undefined;
+    const renderSwitches = () => {
+      musicBtn?.destroy();
+      sfxBtn?.destroy();
+      musicBtn = makeButton(
+        this,
+        cx - 104,
+        y0 + 114,
+        186,
+        54,
+        c.platform.music.muted ? '背景音乐：关' : '背景音乐：开',
+        () => {
+          c.setMusicMuted(!c.platform.music.muted);
+          renderSwitches();
+        },
+        { fill: c.platform.music.muted ? 0xe6dccb : 0xd8f5d9, textColor: PALETTE.ink, fontSize: 19 },
+      );
+      sfxBtn = makeButton(
+        this,
+        cx + 104,
+        y0 + 114,
+        186,
+        54,
+        c.platform.sfx.muted ? '按键音效：关' : '按键音效：开',
+        () => {
+          c.setSfxMuted(!c.platform.sfx.muted);
+          renderSwitches();
+        },
+        { fill: c.platform.sfx.muted ? 0xe6dccb : 0xd8f5d9, textColor: PALETTE.ink, fontSize: 19 },
+      );
+      layer.add([musicBtn, sfxBtn]);
+    };
+    renderSwitches();
+
+    const tip = this.add
+      .text(cx, y0 + 244, '点击上方按钮试听单词发音，确认手机未静音', textStyle(16, PALETTE.inkSoft, undefined, { wordWrap: { width: pw - 48 }, align: 'center' }))
+      .setOrigin(0.5);
+    layer.add(tip);
+
+    layer.add(
+      makeButton(
+        this,
+        cx,
+        y0 + 186,
+        240,
+        52,
+        '🔊 试听发音（apple）',
+        () => {
+          tip.setColor('#7a5a40').setText('正在朗读 apple ……');
+          if (speech.test) {
+            speech.test('apple', (ok, detail) => {
+              if (!tip.active) return;
+              if (ok) tip.setColor('#2fa866').setText('朗读正常！如听不到请调大音量并关闭手机侧边静音键。');
+              else tip.setColor('#e0484d').setText(`未能朗读（${detail}），请再点一次；游戏内会自动显示文字。`);
+            });
+          } else {
+            speech.say('apple');
+            tip.setColor('#2fa866').setText('已发送朗读 apple');
+          }
+        },
+        { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 20 },
+      ),
+    );
+
+    layer.add(makeButton(this, cx, y0 + ph - 40, 140, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
+  }
+
+  private showMoreModes(limitOver: boolean): void {
+    const engine = ctx().engine;
+    const portrait = isPortrait(this);
+    const pw = Math.min(viewW(this) - 28, portrait ? 640 : 760);
+    const ph = portrait ? 620 : 490;
+    const { layer, x0, y0, cx } = this.openPanel(pw, ph, '特训与挑战中心');
+
+    layer.add(
+      this.add
+        .text(cx, y0 + 74, '选一种专项玩法，巩固词表、刷中考题型或亲子对战', textStyle(17, PALETTE.inkSoft))
+        .setOrigin(0.5),
+    );
+
+    const modes: { title: string; desc: string; fill: number; icon: IconName; onClick: () => void }[] = [
       {
-        label: portrait ? '粘贴听写' : '粘贴词表听写',
+        title: '粘贴词表听写',
+        desc: '粘贴老师发的单词清单，秒开听写并生成成绩单',
         fill: 0xe8f3ff,
         icon: 'pencil',
-        onClick: () => openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId })),
+        onClick: () => {
+          layer.destroy();
+          openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId }));
+        },
       },
       {
-        label: portrait ? '90秒挑战' : '90秒守卫挑战',
+        title: '90 秒守卫挑战',
+        desc: '限时提速冲连击，挑战更高守卫得分纪录',
         fill: 0xffe4cc,
         icon: 'bolt',
         onClick: () => {
-          if (lim.over) {
+          layer.destroy();
+          if (limitOver) {
             this.showRest();
             return;
           }
@@ -270,98 +473,72 @@ export class MenuScene extends Phaser.Scene {
         },
       },
       {
-        label: portrait ? '双人PK' : '亲子双人PK',
+        title: '亲子双人 PK',
+        desc: '同屏分屏抢答，支持“家长晚 1 秒”公平让步',
         fill: 0xe6f7ed,
         icon: 'star',
-        onClick: () => this.scene.start('duel'),
+        onClick: () => {
+          layer.destroy();
+          this.scene.start('duel');
+        },
       },
       {
-        label: portrait ? '中考辨析' : '中考词形辨析',
+        title: '上海中考专项',
+        desc: '形近/易混词辨析 + 词性转换填空高频特训',
         fill: 0xf3e8ff,
         icon: 'tasks',
-        onClick: () => this.scene.start('exam-drill'),
+        onClick: () => {
+          layer.destroy();
+          this.scene.start('exam-drill');
+        },
       },
     ];
-    extraItems.forEach((item, i) => {
-      makeButton(this, extraStart + i * (extraW + extraGap), extraY, extraW, 46, item.label, item.onClick, {
-        fill: item.fill,
-        textColor: PALETTE.ink,
-        fontSize: portrait ? 16 : 17,
-        icon: item.icon,
+
+    const cols = portrait ? 1 : 2;
+    const gapX = 16;
+    const gapY = 14;
+    const cw = portrait ? pw - 48 : (pw - 48 - gapX) / 2;
+    const ch = portrait ? 98 : 136;
+    const startY = y0 + 104;
+
+    modes.forEach((m, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const bx = x0 + 24 + col * (cw + gapX);
+      const by = startY + row * (ch + gapY);
+      const card = this.add.container(bx + cw / 2, by + ch / 2);
+      const cg = this.add.graphics();
+      cg.fillStyle(PALETTE.ink, 1);
+      cg.fillRoundedRect(-cw / 2 - 3, -ch / 2 - 3, cw + 6, ch + 6, 18);
+      cg.fillStyle(m.fill, 1);
+      cg.fillRoundedRect(-cw / 2, -ch / 2, cw, ch, 15);
+      card.add(cg);
+
+      const iconX = -cw / 2 + 38;
+      card.add(makeIcon(this, m.icon, iconX, portrait ? 0 : -14, 34, PALETTE.ink));
+      card.add(
+        this.add
+          .text(-cw / 2 + 72, portrait ? -18 : -26, m.title, textStyle(24, PALETTE.ink))
+          .setOrigin(0, 0.5),
+      );
+      card.add(
+        this.add
+          .text(-cw / 2 + 72, portrait ? 18 : 22, m.desc, textStyle(15, PALETTE.inkSoft, undefined, { wordWrap: { width: cw - 92 } }))
+          .setOrigin(0, 0.5),
+      );
+
+      card.setSize(cw, ch).setInteractive({ useHandCursor: true });
+      card.on('pointerdown', () => card.setScale(0.97));
+      card.on('pointerout', () => card.setScale(1));
+      card.on('pointerup', () => {
+        card.setScale(1);
+        ctx().platform.sfx.play('tap');
+        m.onClick();
       });
+      layer.add(card);
     });
 
-    const pl = engine.data.placement;
-    const footer = lim.over
-      ? `今天已经学了 ${Math.round(lim.used)} 分钟，明天再来 · 已认识 ${seenCount} 个词`
-      : next
-        ? `${next.review ? '今天该复习的词' : '下一关：' + next.level.title} · 已认识 ${seenCount} 个词`
-        : (seenCount === 0 ? `${WORDS.length} 个单词等你来认识` : `已经认识 ${seenCount} / ${WORDS.length} 个单词`) +
-          (pl ? ` · 水平：${placementLabel(pl.band)}` : seenCount === 0 ? ' · 先做个水平测试吧' : '');
-
-    const footerText = this.add
-      .text(W / 2, portrait ? extraY + 46 : extraY + 42, footer, textStyle(20, teen ? 0xcbd5e1 : PALETTE.ink))
-      .setOrigin(0.5);
-    if (footerText.width > W - 40) footerText.setScale((W - 40) / footerText.width);
-
-    ctx().platform.music.setMood('calm');
-    const topY = portrait ? 60 : 50;
-    this.makeToggles(W, topY);
-    this.makeSpeechTest(110, topY, W);
-    makeButton(this, 284, topY, 150, 52, '学习记录', () => this.scene.start('stats'), {
-      fill: PALETTE.board,
-      textColor: PALETTE.ink,
-      fontSize: 22,
-    });
-    makeButton(this, 418, topY, 96, 52, '反馈', () => openFeedbackDialog(), {
-      fill: PALETTE.sun,
-      textColor: PALETTE.ink,
-      fontSize: 22,
-    });
-  }
-
-  private makeSpeechTest(x: number, y: number, W: number): void {
-    const speech = ctx().platform.speech;
-    const tip = this.add
-      .text(
-        x - 80,
-        y + 40,
-        '',
-        textStyle(18, PALETTE.inkSoft, undefined, {
-          wordWrap: { width: Math.min(W - 60, 560) },
-          backgroundColor: '#fff4dc',
-          padding: { x: 12, y: 8 },
-        }),
-      )
-      .setOrigin(0, 0)
-      .setDepth(50)
-      .setVisible(false);
-
-    makeButton(
-      this,
-      x,
-      y,
-      160,
-      52,
-      '试听发音',
-      () => {
-        tip.setVisible(true).setColor('#7a5a40').setText('正在读 apple ……');
-        if (speech.test) {
-          speech.test('apple', (ok, detail) => {
-            if (!tip.active) return;
-            if (ok) {
-              tip.setColor('#2fa866').setText('朗读正常。如果还是听不到：把音量调大，并关掉手机侧边的静音键。');
-            } else {
-              tip.setColor('#e0484d').setText(`没有读出来（${detail}）。请再点一次试试；游戏里会自动显示单词。`);
-            }
-          });
-        } else {
-          speech.say('apple');
-          tip.setText('');
-        }
-      },
-      { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 22 },
-    );
+    layer.add(makeButton(this, cx, y0 + ph - 38, 150, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
   }
 
   private showRest(): void {
@@ -740,7 +917,7 @@ export class MenuScene extends Phaser.Scene {
     );
   }
 
-  private makeBadge(cx: number, y: number): void {
+  private makeBadge(cx: number, y: number, portrait: boolean): void {
     const engine = ctx().engine;
     const now = ctx().platform.now();
     const st = streakInfo(engine, now);
@@ -749,28 +926,31 @@ export class MenuScene extends Phaser.Scene {
     const rank = rankForXp(engine.xp);
     const outfits = unlockedOutfitCount(knownWordCount(engine));
     const canClaim = daily.allDone && !daily.claimed;
-    const dailyLabel = canClaim ? '开宝箱！' : st.days > 0 ? `${st.days}天 · 任务 ${doneCount}/3` : `今日任务 ${doneCount}/3`;
+    const dailyLabel = canClaim ? '开宝箱！' : st.days > 0 ? `${st.days}天 · ${doneCount}/3` : `今日任务 ${doneCount}/3`;
     const dailyIcon: IconName = canClaim ? 'chest' : st.days > 0 ? 'fire' : 'tasks';
+    const bw = portrait ? 204 : 210;
+    const bh = 44;
+    const gap = portrait ? 10 : 12;
 
-    const dailyBtn = makeButton(this, cx - 216 - 10, y, 216, 54, dailyLabel, () => this.showDaily(), {
-      fill: canClaim ? PALETTE.sun : 0xfff4dc,
+    const dailyBtn = makeButton(this, cx - bw - gap, y, bw, bh, dailyLabel, () => this.showDaily(), {
+      fill: canClaim ? PALETTE.sun : 0xfff6e5,
       textColor: PALETTE.ink,
-      fontSize: 21,
+      fontSize: 19,
       icon: dailyIcon,
     });
     if (canClaim) {
-      this.tweens.add({ targets: dailyBtn, scale: 1.07, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: dailyBtn, scale: 1.06, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-    makeButton(this, cx, y, 216, 54, rank.title, () => this.showRank(), {
-      fill: 0xfff4dc,
+    makeButton(this, cx, y, bw, bh, rank.title, () => this.showRank(), {
+      fill: 0xfff6e5,
       textColor: PALETTE.ink,
-      fontSize: 21,
+      fontSize: 19,
       icon: 'castle',
     });
-    makeButton(this, cx + 216 + 10, y, 216, 54, `装扮 ${outfits}/${OUTFITS.length}`, () => this.showOutfits(), {
-      fill: 0xfff4dc,
+    makeButton(this, cx + bw + gap, y, bw, bh, `装扮 ${outfits}/${OUTFITS.length}`, () => this.showOutfits(), {
+      fill: 0xfff6e5,
       textColor: PALETTE.ink,
-      fontSize: 21,
+      fontSize: 19,
       icon: 'bow',
     });
   }
@@ -1036,58 +1216,5 @@ export class MenuScene extends Phaser.Scene {
     });
 
     layer.add(makeButton(this, W / 2, H / 2 + ph / 2 - 4, 140, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
-  }
-
-  private makeToggles(W: number, y: number): void {
-    const c = ctx();
-    let skinBtn: Phaser.GameObjects.Container | undefined;
-    let musicBtn: Phaser.GameObjects.Container | undefined;
-    let sfxBtn: Phaser.GameObjects.Container | undefined;
-    const render = () => {
-      skinBtn?.destroy();
-      musicBtn?.destroy();
-      sfxBtn?.destroy();
-      const teen = getSkin() === 'teen';
-      skinBtn = makeButton(
-        this,
-        W - 314,
-        y,
-        112,
-        52,
-        teen ? '少年风' : '童趣风',
-        () => {
-          setSkin(teen ? 'kid' : 'teen');
-          this.scene.restart();
-        },
-        { fill: teen ? 0x334155 : PALETTE.board, textColor: teen ? PALETTE.white : PALETTE.ink, fontSize: 20 },
-      );
-      musicBtn = makeButton(
-        this,
-        W - 192,
-        y,
-        112,
-        52,
-        c.platform.music.muted ? '音乐 关' : '音乐 开',
-        () => {
-          c.setMusicMuted(!c.platform.music.muted);
-          render();
-        },
-        { fill: c.platform.music.muted ? 0xe6dccb : PALETTE.board, textColor: PALETTE.ink, fontSize: 20 },
-      );
-      sfxBtn = makeButton(
-        this,
-        W - 70,
-        y,
-        112,
-        52,
-        c.platform.sfx.muted ? '音效 关' : '音效 开',
-        () => {
-          c.setSfxMuted(!c.platform.sfx.muted);
-          render();
-        },
-        { fill: c.platform.sfx.muted ? 0xe6dccb : PALETTE.board, textColor: PALETTE.ink, fontSize: 20 },
-      );
-    };
-    render();
   }
 }
