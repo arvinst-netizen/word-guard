@@ -7,6 +7,7 @@ import { makeEmojiUnsupportedChecker } from './game/emoji';
 import { FONT_CSS, UI_GLYPHS } from './game/fonts';
 import { hasIconLoaded, isArtPic, isIconPic, isTextPic, loadArtManifest, preloadIcons } from './game/pictures';
 import { BattleScene } from './game/scenes/BattleScene';
+import { DuelScene } from './game/scenes/DuelScene';
 import { LevelsScene } from './game/scenes/LevelsScene';
 import { MenuScene } from './game/scenes/MenuScene';
 import { SplashScene } from './game/scenes/SplashScene';
@@ -85,7 +86,7 @@ async function boot(): Promise<void> {
     },
     input: { activePointers: 3 },
     audio: { noAudio: true },
-    scene: [SplashScene, MenuScene, LevelsScene, BattleScene, ResultScene, WordBookScene, PlacementScene, StatsScene],
+    scene: [SplashScene, MenuScene, LevelsScene, BattleScene, ResultScene, WordBookScene, PlacementScene, StatsScene, DuelScene],
   });
 
   bindUiArtGame(game);

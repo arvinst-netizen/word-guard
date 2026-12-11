@@ -15,7 +15,13 @@ function tryGetLevel(id: string): LevelDef | null {
 
 function stageLabel(s: SessionLog): string {
   const lvl = tryGetLevel(s.level);
-  if (!lvl) return s.level === 'daily-review' ? '今日复习' : s.level === 'weak-practice' ? '常错词专练' : '其他';
+  if (!lvl) {
+    if (s.level === 'daily-review') return '今日复习';
+    if (s.level === 'weak-practice') return '常错词专练';
+    if (s.level === 'challenge-90s') return '90秒挑战';
+    if (s.level === 'custom-dictation') return '自定义听写';
+    return '其他';
+  }
   if (lvl.unit === undefined) return lvl.title;
   if (lvl.boss) return 'Boss 战';
   if (lvl.eachOnce) return '听写练习';

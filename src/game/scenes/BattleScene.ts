@@ -12,6 +12,7 @@ import { courseArtStage, setArtStage } from '../../core/content/art';
 import { COURSES, getLevel, type LevelDef } from '../../core/content/levels';
 import { wordById } from '../../core/content/words';
 import { limitStatus } from '../../core/parent';
+import { isVowelSlot, syllableBreakIndices } from '../../core/phonics';
 import {
   castleTier,
   collectionCounts,
@@ -29,13 +30,14 @@ import { ctx } from '../context';
 import { computeLayout, type BattleLayout } from '../layout';
 import { prefetchArtPictures } from '../pictures';
 import {
+  activeFieldThemes,
   drawBackdrop,
   drawBoard,
-  FIELD_THEMES,
   FONT_EN,
   FONT_EN_PLAIN,
   FONT_PLAIN,
   hex,
+  isTeenSkin,
   PALETTE,
   setupCamera,
   textStyle,
@@ -278,6 +280,7 @@ export class BattleScene extends Phaser.Scene {
       view.setDepth(10 + (this.L.portrait ? pos.y / 2000 : pos.y / 1000));
     }
     this.updateMusic();
+    if (this.level.timeLimitSec) this.redrawTop();
   }
 
   private updateMusic(): void {
@@ -378,11 +381,12 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private fieldTheme(): FieldTheme {
+    const themes = activeFieldThemes();
     const lvl = this.level;
-    if (lvl.boss) return FIELD_THEMES[4];
-    if (lvl.unit === undefined) return FIELD_THEMES[0];
+    if (lvl.boss) return themes[4];
+    if (lvl.unit === undefined) return themes[0];
     const courseIdx = Math.max(0, COURSES.findIndex((c) => c.id === lvl.course));
-    return FIELD_THEMES[(Math.floor(lvl.unit / 2) + courseIdx) % FIELD_THEMES.length];
+    return themes[(Math.floor(lvl.unit / 2) + courseIdx) % themes.length];
   }
 
   private drawHouse(g: Phaser.GameObjects.Graphics): void {
@@ -424,7 +428,7 @@ export class BattleScene extends Phaser.Scene {
     }).setDepth(30);
 
     const title = this.add
-      .text(W / 2, top.y + top.h / 2 - (portrait ? 12 : 0), this.level.title, textStyle(portrait ? 30 : 32))
+      .text(W / 2, top.y + top.h / 2 - (portrait ? 12 : 0), this.level.title, textStyle(portrait ? 30 : 32, isTeenSkin() ? PALETTE.white : PALETTE.ink))
       .setOrigin(0.5)
       .setDepth(30);
     const heartLeft = W - 54 - (this.battle.maxHearts - 1) * 48 - 30;
@@ -436,7 +440,7 @@ export class BattleScene extends Phaser.Scene {
         portrait ? W / 2 : W / 2 + title.displayWidth / 2 + 24,
         portrait ? top.y + top.h / 2 + 22 : top.y + top.h / 2 + 2,
         '',
-        textStyle(20, PALETTE.inkSoft),
+        textStyle(20, isTeenSkin() ? 0x93c5fd : PALETTE.inkSoft),
       )
       .setOrigin(portrait ? 0.5 : 0, 0.5)
       .setDepth(30);
@@ -482,6 +486,7 @@ export class BattleScene extends Phaser.Scene {
     const py = portrait ? base.y + base.h - 6 : field.y + field.h - 8;
     this.pet = new PetView(this, px, py, pet.kind, pet.stage, portrait ? 0.56 : 0.6, {
       crack: pet.stage === 0 ? Math.min(2, pet.points) : 0,
+      outfit: pet.outfit,
     }).setDepth(15);
   }
 
@@ -836,7 +841,14 @@ export class BattleScene extends Phaser.Scene {
       );
     }
     const defeated = this.battle.answers.filter((a) => a.outcome !== 'missed').length;
-    this.progressText.setText(`击退 ${defeated} / ${this.level.monsters}`);
+    const left = this.battle.timeLeft;
+    if (left !== null) {
+      const sec = Math.ceil(left);
+      this.progressText.setText(`⏱ ${sec}s · 击退 ${defeated}`);
+      this.progressText.setColor(sec <= 10 ? hex(PALETTE.bad) : isTeenSkin() ? '#93c5fd' : hex(PALETTE.carrotDark));
+    } else {
+      this.progressText.setText(`击退 ${defeated} / ${this.level.monsters}`);
+    }
     this.drawCastleHp();
   }
 
@@ -995,12 +1007,8 @@ export class BattleScene extends Phaser.Scene {
     const { panel, portrait } = this.L;
     const call = this.battle.call!;
     const wordId = call.wordId;
-    const masked = wordId
-      .split('')
-      .map((ch, i) => (!call.blank[i] || i < call.progress ? ch : '_'))
-      .join(' ');
     const cx = panel.x + panel.w / 2;
-    const maskY = portrait ? panel.y + 150 : panel.y + 34;
+    const maskY = portrait ? panel.y + 148 : panel.y + 34;
     const w = wordById(wordId);
     const clueX = portrait ? cx : panel.x + 190;
     const clueY = portrait ? panel.y + 74 : panel.y + 34;
@@ -1018,9 +1026,50 @@ export class BattleScene extends Phaser.Scene {
       this.panel.add(clue);
     }
 
-    this.panel.add(
-      this.add.text(cx, maskY, masked, textStyle(portrait ? 56 : 44, PALETTE.ink, FONT_EN, { letterSpacing: 4 })).setOrigin(0.5),
-    );
+    // 自然拼读 / 音节分组槽位：元音槽加淡底色，音节间微拉开并标中点，当前空格高亮边框
+    const breaks = syllableBreakIndices(wordId);
+    const len = wordId.length;
+    const maxSlotsW = portrait ? panel.w - 48 : panel.w - 420;
+    const baseBox = portrait ? 44 : 38;
+    const baseGap = 6;
+    const sylExtra = 12;
+    const rawW = len * baseBox + Math.max(0, len - 1) * baseGap + breaks.size * sylExtra;
+    const sc = rawW > maxSlotsW ? maxSlotsW / rawW : 1;
+    const boxW = baseBox * sc;
+    const boxH = (portrait ? 50 : 42) * sc;
+    const gapW = baseGap * sc;
+    const sylGap = sylExtra * sc;
+    const totalW = rawW * sc;
+
+    const slotG = this.add.graphics();
+    this.panel.add(slotG);
+    let sx = cx - totalW / 2;
+    for (let i = 0; i < len; i++) {
+      if (breaks.has(i)) {
+        slotG.fillStyle(PALETTE.inkSoft, 0.55);
+        slotG.fillCircle(sx + (sylGap - gapW) / 2, maskY, Math.max(2, 3 * sc));
+        sx += sylGap;
+      }
+      const revealed = !call.blank[i] || i < call.progress;
+      const isCur = i === call.progress && call.blank[i];
+      const vowel = isVowelSlot(wordId, i);
+      const fill = revealed ? 0xfffdf6 : vowel ? 0xffeec2 : 0xf4ecda;
+      slotG.fillStyle(fill, 1);
+      slotG.fillRoundedRect(sx, maskY - boxH / 2, boxW, boxH, 8 * sc);
+      slotG.lineStyle(isCur ? 3.5 : 2, isCur ? PALETTE.carrot : vowel ? 0xd99b26 : 0xc2b294, 1);
+      slotG.strokeRoundedRect(sx, maskY - boxH / 2, boxW, boxH, 8 * sc);
+      if (revealed) {
+        this.panel.add(
+          this.add
+            .text(sx + boxW / 2, maskY, wordId[i], textStyle(Math.round((portrait ? 38 : 32) * sc), PALETTE.ink, FONT_EN))
+            .setOrigin(0.5),
+        );
+      } else if (vowel) {
+        slotG.fillStyle(0xd99b26, 0.75);
+        slotG.fillCircle(sx + boxW / 2, maskY + boxH / 2 - 5 * sc, Math.max(2, 2.5 * sc));
+      }
+      sx += boxW + gapW;
+    }
 
     const n = call.tiles.length;
     const tileSz = portrait ? 66 : 62;

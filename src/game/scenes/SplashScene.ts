@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { petState, rankForXp } from '../../core/rewards';
 import { ctx } from '../context';
-import { FONT_EN, FONT_PLAIN, isPortrait, PALETTE, setupCamera, textStyle, viewH, viewW } from '../theme';
+import { FONT_EN, FONT_PLAIN, isPortrait, isTeenSkin, PALETTE, setupCamera, textStyle, viewH, viewW } from '../theme';
 import { makeCastle } from '../ui/castle';
 import { makeIcon } from '../ui/icons';
 import { PetView } from '../ui/pet';
@@ -82,9 +82,10 @@ export class SplashScene extends Phaser.Scene {
       }
     });
 
-    // 1. Warm dawn gradient sky
+    const teen = isTeenSkin();
+    // 1. Warm dawn gradient sky (or cosmic night in Teen skin)
     const bg = this.add.graphics();
-    bg.fillGradientStyle(0x7fd3ec, 0x7fd3ec, 0xfff1cf, 0xfff1cf, 1);
+    bg.fillGradientStyle(teen ? 0x0f172a : 0x7fd3ec, teen ? 0x0f172a : 0x7fd3ec, teen ? 0x1e293b : 0xfff1cf, teen ? 0x1e293b : 0xfff1cf, 1);
     bg.fillRect(0, 0, W, H);
 
     // Warm sun glow behind castle
@@ -156,7 +157,9 @@ export class SplashScene extends Phaser.Scene {
       });
 
       const ps = petState(ctx().engine);
-      const pet = new PetView(this, cx + (portrait ? 135 : 155), castleY + 68, ps?.kind ?? 0, ps?.stage ?? 0, 0.95)
+      const pet = new PetView(this, cx + (portrait ? 135 : 155), castleY + 68, ps?.kind ?? 0, ps?.stage ?? 0, 0.95, {
+        outfit: ps?.outfit,
+      })
         .setDepth(14)
         .setAlpha(0);
       this.tweens.add({

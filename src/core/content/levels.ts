@@ -1,7 +1,8 @@
 import { COURSES_DATA, type CourseUnitDef } from './courses';
 import { KET_UNITS } from './ket';
 import { PET_UNITS } from './pet';
-import { wordById } from './words';
+import { ZHONGKAO_UNITS } from './zhongkao';
+import { registerCustomWord, wordById } from './words';
 
 export type LevelMode = 'listen' | 'reverse' | 'spell';
 export type RouteId = 'cambridge' | 'shanghai';
@@ -49,6 +50,7 @@ export interface LevelDef {
   dictation?: boolean;
   eachOnce?: boolean;
   boss?: boolean;
+  timeLimitSec?: number;
   hearts?: number;
   monsters: number;
   maxOnScreen: number;
@@ -267,12 +269,25 @@ const PET_COURSE: CourseInfo = {
   hearts: 3,
 };
 
+const SH_ZHONGKAO_COURSE: CourseInfo = {
+  id: 'sh-zhongkao',
+  title: '上海初中 · 中考核心词',
+  short: '上海中考',
+  route: 'shanghai',
+  edition: 'new',
+  source: '上海初中英语中考核心词汇（1771 词）',
+  units: ZHONGKAO_UNITS.map((words, i) => ({ title: `第 ${i + 1} 单元`, words: [...words] })),
+  stages: CLOZE_STAGES,
+  hearts: 3,
+};
+
 export const COURSES: CourseInfo[] = [
   buildCourseFromDef('yle-starters'),
   buildCourseFromDef('yle-movers'),
   KET_COURSE,
   PET_COURSE,
   ...COURSES_DATA.filter((c) => c.route === 'shanghai').map((c) => buildCourseFromDef(c.id)),
+  SH_ZHONGKAO_COURSE,
 ];
 
 const courseMap = new Map<string, CourseInfo>(COURSES.map((c) => [c.id, c]));
@@ -455,6 +470,83 @@ export function dictationLevel(courseId: string, unit: number, only?: string[]):
     crossSeconds: 48,
     spawnGap: [6, 8],
     wordIds: words,
+  };
+  registerTempLevel(lvl);
+  return lvl;
+}
+
+export interface CustomWordEntry {
+  word: string;
+  zh?: string;
+}
+
+export function parseCustomWordList(raw: string): CustomWordEntry[] {
+  const out: CustomWordEntry[] = [];
+  const seen = new Set<string>();
+  const lines = raw
+    .split(/[\r\n,，;；]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const line of lines) {
+    const cleaned = line.replace(/^\d+[.)、\s]+/, '').trim();
+    const pair = cleaned.match(/^([a-zA-Z]{2,16})\s*[:：|\-–—\s]\s*(.+)$/);
+    if (pair && /[\u4e00-\u9fa5]/.test(pair[2])) {
+      const w = pair[1].toLowerCase();
+      if (!seen.has(w)) {
+        seen.add(w);
+        out.push({ word: w, zh: pair[2].trim().slice(0, 24) });
+      }
+      continue;
+    }
+    const tokens = cleaned.match(/[a-zA-Z]{2,16}/g) ?? [];
+    for (const tok of tokens) {
+      const w = tok.toLowerCase();
+      if (!seen.has(w)) {
+        seen.add(w);
+        out.push({ word: w });
+      }
+    }
+  }
+  return out.slice(0, 30);
+}
+
+export const CUSTOM_DICTATION_ID = 'custom-dictation';
+
+export function customDictationLevel(
+  entries: CustomWordEntry[],
+  opts: { blanks?: number } = {},
+): LevelDef | null {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const item of entries) {
+    const w = registerCustomWord(item.word, item.zh);
+    if (!w.spellable || seen.has(w.id)) continue;
+    seen.add(w.id);
+    ids.push(w.id);
+  }
+  if (ids.length < 1) return null;
+  const blanks = opts.blanks;
+  const lvl: LevelDef = {
+    id: CUSTOM_DICTATION_ID,
+    course: 'custom',
+    chapter: 'dictation',
+    stage: 8,
+    theme: 'unit',
+    title: `自定义听写（${ids.length} 词）`,
+    tip: blanks
+      ? '只听发音，把缺的字母补上。每个词考一次，可以点喇叭再听'
+      : '只听发音，把整个词拼出来。每个词考一次，可以点喇叭再听',
+    mode: 'spell',
+    showText: false,
+    ...(blanks ? { blanks } : {}),
+    dictation: true,
+    eachOnce: true,
+    hearts: 5,
+    monsters: ids.length,
+    maxOnScreen: Math.min(2, ids.length),
+    crossSeconds: 50,
+    spawnGap: [6, 8],
+    wordIds: ids,
   };
   registerTempLevel(lvl);
   return lvl;

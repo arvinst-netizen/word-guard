@@ -3,6 +3,7 @@ import { COURSE_WORDS, WORD_FIRST_COURSE, type WordTuple } from './courses';
 import { KET_WORDS } from './ket';
 import { KET_SENTENCES } from './ket-sentences';
 import { PET_SENTENCES, PET_WORDS } from './pet';
+import { ZHONGKAO_SENTENCES, ZHONGKAO_WORDS } from './zhongkao';
 import type { ArtStage } from './art';
 
 export interface Word {
@@ -67,11 +68,23 @@ const petWords: Word[] = PET_WORDS.filter(([en]) => !courseWordSet.has(en) && !k
   }),
 );
 
-export const WORDS: Word[] = [...courseWords, ...ketWords, ...petWords];
+const petWordSet = new Set(PET_WORDS.map(([en]) => en));
+
+const zhongkaoWords: Word[] = ZHONGKAO_WORDS.filter(
+  ([en]) => !courseWordSet.has(en) && !ketWordSet.has(en) && !petWordSet.has(en),
+).map((tuple) => ({
+  ...makeWord('sh-zhongkao')(tuple),
+  sentence: ZHONGKAO_SENTENCES[tuple[0]],
+}));
+
+export const WORDS: Word[] = [...courseWords, ...ketWords, ...petWords, ...zhongkaoWords];
 
 for (const word of WORDS) {
   if (!word.sentence && KET_SENTENCES[word.id]) {
     word.sentence = KET_SENTENCES[word.id];
+  }
+  if (!word.sentence && ZHONGKAO_SENTENCES[word.id]) {
+    word.sentence = ZHONGKAO_SENTENCES[word.id];
   }
   if (CONTEXT_SENTENCES[word.id]) {
     word.context = CONTEXT_SENTENCES[word.id];
@@ -175,5 +188,36 @@ export function clearPicturesWhere(predicate: (pic: string) => boolean): number 
 export function wordById(id: string): Word {
   const w = wordMap.get(id);
   if (!w) throw new Error(`未知单词：${id}`);
+  return w;
+}
+
+export function findWordByText(raw: string): Word | undefined {
+  const exact = wordMap.get(raw);
+  if (exact) return exact;
+  const lower = raw.toLowerCase();
+  const byLower = wordMap.get(lower);
+  if (byLower) return byLower;
+  for (const w of WORDS) {
+    if (w.en.toLowerCase() === lower) return w;
+  }
+  return undefined;
+}
+
+export function registerCustomWord(en: string, zh?: string): Word {
+  const cleaned = en.trim().toLowerCase();
+  const existing = findWordByText(cleaned);
+  if (existing) return existing;
+  const meaning = zh?.trim() || '自定义词';
+  const w: Word = {
+    id: cleaned,
+    en: cleaned,
+    zh: meaning,
+    meanings: splitMeanings(meaning),
+    short: shortMeaning(meaning),
+    picture: '',
+    set: 'custom',
+    spellable: /^[a-z]{2,16}$/.test(cleaned),
+  };
+  wordMap.set(w.id, w);
   return w;
 }

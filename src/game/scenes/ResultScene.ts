@@ -20,6 +20,7 @@ import { track } from '../analytics';
 import { ctx } from '../context';
 import { openDictationReportModal } from '../report';
 import { openPetNameDialog } from '../pet-name';
+import { isSpeechRecSupported, listenForWord, stopSpeechRec } from '../speech-rec';
 import { isDialogOpen } from '../ui/dialog';
 import {
   drawBackdrop,
@@ -267,6 +268,7 @@ export class ResultScene extends Phaser.Scene {
     };
     window.addEventListener('keydown', this.onKeyDown);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      stopSpeechRec();
       if (this.onKeyDown) {
         window.removeEventListener('keydown', this.onKeyDown);
         this.onKeyDown = undefined;
@@ -435,26 +437,27 @@ export class ResultScene extends Phaser.Scene {
     let card: Phaser.GameObjects.Container | undefined;
 
     const show = (idx: number) => {
+      stopSpeechRec();
       card?.destroy();
       const w = wordById(wordIds[idx]);
       card = this.add.container(W / 2, H / 2);
       layer.add(card);
       const g = this.add.graphics();
-      drawBoard(g, -pw / 2, -215, pw, 430, 26);
+      drawBoard(g, -pw / 2, -225, pw, 450, 26);
       card.add(g);
-      card.add(this.add.text(0, -181, `复习错词 ${idx + 1} / ${wordIds.length}`, textStyle(20, PALETTE.inkSoft)).setOrigin(0.5));
+      card.add(this.add.text(0, -190, `复习错词 ${idx + 1} / ${wordIds.length}`, textStyle(20, PALETTE.inkSoft)).setOrigin(0.5));
 
-      let py = -145;
+      let py = -152;
       if (w.picture) {
-        card.add(makePicture(this, 0, py + 60, w.picture, 120));
-        py += 130;
+        card.add(makePicture(this, 0, py + 56, w.picture, 112));
+        py += 120;
       } else {
-        py += 40;
+        py += 36;
       }
-      const en = this.add.text(0, py + 36, w.en, textStyle(60, PALETTE.ink, FONT_EN)).setOrigin(0.5);
+      const en = this.add.text(0, py + 34, w.en, textStyle(56, PALETTE.ink, FONT_EN)).setOrigin(0.5);
       if (en.width > pw - 50) en.setScale((pw - 50) / en.width);
       card.add(en);
-      const zh = this.add.text(0, py + 94, w.zh, textStyle(28, PALETTE.inkSoft, FONT_PLAIN)).setOrigin(0.5);
+      const zh = this.add.text(0, py + 88, w.zh, textStyle(26, PALETTE.inkSoft, FONT_PLAIN)).setOrigin(0.5);
       if (zh.width > pw - 40) zh.setScale((pw - 40) / zh.width);
       card.add(zh);
 
@@ -463,20 +466,71 @@ export class ResultScene extends Phaser.Scene {
         ctx().platform.speech.say(first);
         for (const t of rest) ctx().platform.speech.say(t, { interrupt: false });
       };
+      const recTip = this.add.text(0, 122, '', textStyle(18, PALETTE.good, FONT_PLAIN)).setOrigin(0.5);
+      card.add(recTip);
+
+      const canRec = isSpeechRecSupported();
       const last = idx === wordIds.length - 1;
-      card.add(
-        makeButton(this, -110, 165, 180, 62, '再听一遍', sayWord, {
-          fill: PALETTE.board,
-          textColor: PALETTE.ink,
-          fontSize: 24,
-        }),
-      );
-      card.add(
-        makeButton(this, 110, 165, 200, 62, last ? '带护盾再战！' : '记住了，下一个', () => (last ? go() : show(idx + 1)), {
-          fill: PALETTE.carrot,
-          fontSize: 24,
-        }),
-      );
+      if (canRec) {
+        card.add(
+          makeButton(this, -158, 174, 132, 58, '再听一遍', sayWord, {
+            fill: PALETTE.board,
+            textColor: PALETTE.ink,
+            fontSize: 20,
+          }),
+        );
+        card.add(
+          makeButton(
+            this,
+            -16,
+            174,
+            132,
+            58,
+            '🎤 跟读',
+            () => {
+              listenForWord(w.en, {
+                onStart: () => {
+                  recTip.setColor('#3b82f6').setText(`请大声读：${w.en}`);
+                },
+                onResult: (ok, heard) => {
+                  if (!recTip.active) return;
+                  if (ok) {
+                    ctx().platform.sfx.play('correct');
+                    recTip.setColor('#2fa866').setText('★ 读得真准！太棒了！');
+                  } else {
+                    ctx().platform.sfx.play('wrong');
+                    recTip.setColor('#d9631f').setText(`再试一次${heard ? `（听到：${heard}）` : ''}`);
+                  }
+                },
+                onError: (msg) => {
+                  if (recTip.active) recTip.setColor('#7a5940').setText(msg);
+                },
+              });
+            },
+            { fill: 0xe8f3ff, textColor: PALETTE.ink, fontSize: 20 },
+          ),
+        );
+        card.add(
+          makeButton(this, 144, 174, 168, 58, last ? '带护盾再战！' : '下一个', () => (last ? go() : show(idx + 1)), {
+            fill: PALETTE.carrot,
+            fontSize: 22,
+          }),
+        );
+      } else {
+        card.add(
+          makeButton(this, -110, 174, 180, 62, '再听一遍', sayWord, {
+            fill: PALETTE.board,
+            textColor: PALETTE.ink,
+            fontSize: 24,
+          }),
+        );
+        card.add(
+          makeButton(this, 110, 174, 200, 62, last ? '带护盾再战！' : '记住了，下一个', () => (last ? go() : show(idx + 1)), {
+            fill: PALETTE.carrot,
+            fontSize: 24,
+          }),
+        );
+      }
       card.setScale(0.7);
       this.tweens.add({ targets: card, scale: 1, duration: 180, ease: 'Back.easeOut' });
       ctx().platform.sfx.play('card');

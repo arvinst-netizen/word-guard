@@ -12,12 +12,14 @@ import type { Mastery } from '../../core/learning/engine';
 import { collectionCounts, wordCardState } from '../../core/rewards';
 import { ctx } from '../context';
 import { ICON_CREDITS } from '../pictures';
+import { isSpeechRecSupported, listenForWord, stopSpeechRec } from '../speech-rec';
 import {
   drawBackdrop,
   drawBoard,
   FONT_EN,
   FONT_PLAIN,
   isPortrait,
+  isTeenSkin,
   PALETTE,
   setupCamera,
   textStyle,
@@ -39,6 +41,7 @@ const PAGE_KEY = 'wordbook:page';
 const FILTER_KEY = 'wordbook:filter';
 const QUERY_KEY = 'wordbook:query';
 const THEME_KEY = 'wordbook:theme';
+const SPEAK_KEY = 'wordbook:speakMode';
 const PAGE_SIZE = 32;
 
 type BookView = 'shelf' | 'all' | AlbumThemeId;
@@ -63,6 +66,7 @@ export class WordBookScene extends Phaser.Scene {
     setupCamera(this);
     setArtStage(null);
     this.confirmReset = false;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => stopSpeechRec());
 
     const view = ((this.registry.get(THEME_KEY) as BookView | undefined) ?? 'shelf') as BookView;
     if (view === 'shelf') {
@@ -86,7 +90,8 @@ export class WordBookScene extends Phaser.Scene {
       textColor: PALETTE.ink,
       fontSize: 24,
     });
-    this.add.text(W / 2, topY, '图鉴书架', textStyle(40)).setOrigin(0.5);
+    const teen = isTeenSkin();
+    this.add.text(W / 2, topY, '图鉴书架', textStyle(40, teen ? PALETTE.white : PALETTE.ink)).setOrigin(0.5);
 
     makeButton(
       this,
@@ -113,7 +118,7 @@ export class WordBookScene extends Phaser.Scene {
         W / 2,
         portrait ? 108 : 80,
         `共 10 个主题分册 · 已收集 ${col.lit} / ${BOOK_ENTRIES.length} 张 · 金卡 ${col.gold} 张`,
-        textStyle(20, PALETTE.inkSoft),
+        textStyle(20, teen ? 0xcbd5e1 : PALETTE.inkSoft),
       )
       .setOrigin(0.5);
 
@@ -263,7 +268,7 @@ export class WordBookScene extends Phaser.Scene {
 
     const volumeEntries = entriesForTheme(view);
     const titleStr = view === 'all' ? '全部图鉴' : themeDef(view).title;
-    this.add.text(W / 2, topY, titleStr, textStyle(38)).setOrigin(0.5);
+    this.add.text(W / 2, topY, titleStr, textStyle(38, isTeenSkin() ? PALETTE.white : PALETTE.ink)).setOrigin(0.5);
 
     let volLit = 0;
     let volGold = 0;
@@ -279,7 +284,7 @@ export class WordBookScene extends Phaser.Scene {
         W / 2,
         portrait ? 112 : 84,
         `已收集 ${volLit} / ${volumeEntries.length} 张 · 其中金卡 ${volGold} 张 · 在学 ${volLearning}`,
-        textStyle(20, PALETTE.inkSoft),
+        textStyle(20, isTeenSkin() ? 0xcbd5e1 : PALETTE.inkSoft),
       )
       .setOrigin(0.5);
 
@@ -379,6 +384,30 @@ export class WordBookScene extends Phaser.Scene {
       { fill: query ? 0xffd6d6 : 0xe8f3ff, textColor: PALETTE.ink, fontSize: 18 },
     );
 
+    const speakMode = isSpeechRecSupported() && this.registry.get(SPEAK_KEY) === true;
+    const speakStatus = this.add
+      .text(W / 2, H - (portrait ? 120 : 88), '', textStyle(22, PALETTE.white, FONT_PLAIN, { backgroundColor: '#4a2f1be6', padding: { x: 16, y: 8 } }))
+      .setOrigin(0.5)
+      .setDepth(80)
+      .setVisible(false);
+
+    if (isSpeechRecSupported()) {
+      makeButton(
+        this,
+        portrait ? 186 : 210,
+        topY,
+        portrait ? 114 : 124,
+        50,
+        speakMode ? '🎤 跟读开' : '🎤 跟读',
+        () => {
+          stopSpeechRec();
+          this.registry.set(SPEAK_KEY, !speakMode);
+          this.scene.restart();
+        },
+        { fill: speakMode ? PALETTE.good : PALETTE.board, textColor: speakMode ? PALETTE.white : PALETTE.ink, fontSize: 18 },
+      );
+    }
+
     const cols = portrait ? 4 : 8;
     const cw = portrait ? 162 : 146;
     const ch = portrait ? 108 : 110;
@@ -457,6 +486,34 @@ export class WordBookScene extends Phaser.Scene {
         const [first, ...rest] = speakTexts(w);
         ctx().platform.speech.say(first);
         for (const t of rest) ctx().platform.speech.say(t, { interrupt: false });
+        if (speakMode) {
+          this.time.delayedCall(950, () => {
+            if (!this.scene.isActive()) return;
+            listenForWord(w.en, {
+              onStart: () => {
+                speakStatus.setVisible(true).setStyle({ backgroundColor: '#3b82f6ee' }).setText(`🎤 请大声跟读：${w.en}`);
+              },
+              onResult: (ok, heard) => {
+                if (!speakStatus.active) return;
+                if (ok) {
+                  ctx().platform.sfx.play('correct');
+                  speakStatus.setStyle({ backgroundColor: '#2fa866ee' }).setText(`★ 读得真准！（${w.en}）`);
+                } else {
+                  ctx().platform.sfx.play('wrong');
+                  speakStatus
+                    .setStyle({ backgroundColor: '#d9631fee' })
+                    .setText(`再试一次：${w.en}${heard ? `（听到：${heard}）` : ''}`);
+                }
+                this.time.delayedCall(2200, () => speakStatus.active && speakStatus.setVisible(false));
+              },
+              onError: (msg) => {
+                if (!speakStatus.active) return;
+                speakStatus.setStyle({ backgroundColor: '#7a5940ee' }).setText(msg);
+                this.time.delayedCall(1800, () => speakStatus.active && speakStatus.setVisible(false));
+              },
+            });
+          });
+        }
       });
     });
 

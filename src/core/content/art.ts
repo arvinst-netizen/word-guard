@@ -18,6 +18,7 @@ export const COURSE_ART_STAGE: Readonly<Record<string, ArtStage>> = {
   ket: 'ket',
   'sh-5a': 'ket',
   'sh-5b': 'ket',
+  'sh-zhongkao': 'pet',
   pet: 'pet',
 };
 

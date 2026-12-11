@@ -15,6 +15,7 @@ import { schoolNextLevel } from './parent';
 
 export const REVIEW_LEVEL_ID = 'daily-review';
 export const WEAK_PRACTICE_LEVEL_ID = 'weak-practice';
+export const CHALLENGE_LEVEL_ID = 'challenge-90s';
 const MIN_REVIEW_WORDS = 8;
 
 export function placementGlobalUnit(pl?: PlacementRecord): number {
@@ -186,6 +187,45 @@ export function buildWeakWordsLevel(engine: LearningEngine, wordIds: string[]): 
     crossSeconds: diff.crossSeconds,
     spawnGap: diff.spawnGap,
     wordIds: words,
+  };
+  registerTempLevel(lvl);
+  return lvl;
+}
+
+export function buildChallengeLevel(engine: LearningEngine): LevelDef {
+  const seen = engine.seenWordIds().filter((id) => {
+    try {
+      return !!WORDS.find((w) => w.id === id);
+    } catch {
+      return false;
+    }
+  });
+  let pool = [...seen];
+  if (pool.length < 18) {
+    const starterWords = getCourse('yle-starters').units.flatMap((u) => u.words);
+    for (const w of starterWords) {
+      if (!pool.includes(w)) pool.push(w);
+      if (pool.length >= 24) break;
+    }
+  }
+  const diff = reviewDifficulty(engine);
+  const lvl: LevelDef = {
+    id: CHALLENGE_LEVEL_ID,
+    course: 'review',
+    chapter: 'review',
+    stage: 1,
+    theme: 'mixed',
+    title: '90 秒守卫挑战赛',
+    tip: '90 秒内守住城堡，答得越快连击越高，冲本周最高分！',
+    mode: 'listen',
+    showText: false,
+    timeLimitSec: 90,
+    hearts: 3,
+    monsters: 999,
+    maxOnScreen: Math.min(4, Math.max(3, diff.maxOnScreen)),
+    crossSeconds: Math.min(22, diff.crossSeconds),
+    spawnGap: [1.8, 2.8],
+    wordIds: pool.slice(0, 80),
   };
   registerTempLevel(lvl);
   return lvl;

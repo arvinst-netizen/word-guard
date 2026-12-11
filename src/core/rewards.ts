@@ -190,6 +190,7 @@ export interface PetState {
   kind: number;
   name: string;
   named: boolean;
+  outfit: number;
   stage: number;
   title: string;
   points: number;
@@ -222,6 +223,7 @@ export function petState(engine: LearningEngine): PetState | null {
     kind: pet.kind,
     name: pet.name || PET_KINDS[pet.kind].name,
     named: !!pet.name,
+    outfit: pet.outfit ?? -1,
     stage,
     title: cur.title,
     points: pts,
@@ -229,6 +231,13 @@ export function petState(engine: LearningEngine): PetState | null {
     progress: next ? (pts - cur.points) / (next.points - cur.points) : 1,
     nextTitle: next ? next.title : null,
   };
+}
+
+export function unlockedPetOutfits(engine: LearningEngine): number {
+  const known = knownWordCount(engine);
+  const base = unlockedOutfitCount(known);
+  const st = petState(engine)?.stage ?? 0;
+  return st >= 1 ? Math.max(1, base) : base;
 }
 
 export interface PetPerk {

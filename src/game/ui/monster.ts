@@ -269,7 +269,7 @@ export class MonsterView extends Phaser.GameObjects.Container {
   }
 }
 
-function drawOutfit(g: Phaser.GameObjects.Graphics, id: number): void {
+export function drawOutfit(g: Phaser.GameObjects.Graphics, id: number): void {
   const ink = PALETTE.ink;
   const stroke = (w = 3) => g.lineStyle(w, ink, 1);
 

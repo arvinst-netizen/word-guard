@@ -16,7 +16,7 @@ import { exportBackupCode, importBackupCode } from '../backup';
 import { ctx } from '../context';
 import { openFeedbackDialog } from '../feedback';
 import { openWeekReportModal } from '../report';
-import { drawBackdrop, drawBoard, FONT_EN, isPortrait, PALETTE, setupCamera, textStyle, viewH, viewW } from '../theme';
+import { drawBackdrop, drawBoard, FONT_EN, isPortrait, isTeenSkin, PALETTE, setupCamera, textStyle, viewH, viewW } from '../theme';
 import { copyText, isDialogOpen, openTextDialog } from '../ui/dialog';
 import { makeButton } from '../ui/widgets';
 
@@ -46,7 +46,8 @@ export class StatsScene extends Phaser.Scene {
       textColor: PALETTE.ink,
       fontSize: 22,
     });
-    this.add.text(W / 2, topY, '学习记录', textStyle(40)).setOrigin(0.5);
+    const teen = isTeenSkin();
+    this.add.text(W / 2, topY, '学习记录', textStyle(40, teen ? PALETTE.white : PALETTE.ink)).setOrigin(0.5);
 
     const limitMins = engine.data.limit?.minutes ?? 0;
     makeButton(
@@ -68,7 +69,7 @@ export class StatsScene extends Phaser.Scene {
         W / 2,
         topY + (portrait ? 52 : 44),
         `累计 ${stats.totalMinutes} 分钟 · ${stats.totalSessions} 局 · 见过 ${stats.wordsSeen} 个词 · 会了 ${stats.wordsMastered} 个`,
-        textStyle(20, PALETTE.inkSoft),
+        textStyle(20, teen ? 0xcbd5e1 : PALETTE.inkSoft),
       )
       .setOrigin(0.5);
 

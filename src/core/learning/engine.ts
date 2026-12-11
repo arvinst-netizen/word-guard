@@ -63,6 +63,7 @@ export interface PetRecord {
   kind: number;
   name?: string;
   at: number;
+  outfit?: number;
 }
 
 export interface LearnerData {
@@ -232,6 +233,9 @@ export function parseLearnerData(raw: string | null): LearnerData | null {
     out.pet = { kind: clampInt(pet.kind, 0, 2), at: finiteNum(pet.at) };
     if (typeof pet.name === 'string' && pet.name.trim()) {
       out.pet.name = sanitizePetName(pet.name);
+    }
+    if (typeof pet.outfit === 'number' && Number.isFinite(pet.outfit)) {
+      out.pet.outfit = clampInt(pet.outfit, -1, 9);
     }
   }
 

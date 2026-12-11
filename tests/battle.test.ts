@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Battle, type BattleEvent } from '../src/core/battle/battle';
-import { LEVELS, dictationLevel, type LevelDef } from '../src/core/content/levels';
-import { WORD_LOOKALIKE, wordVisualGroup } from '../src/core/content/words';
+import { LEVELS, customDictationLevel, dictationLevel, getCourse, parseCustomWordList, type LevelDef } from '../src/core/content/levels';
+import { WORD_LOOKALIKE, wordById, wordVisualGroup } from '../src/core/content/words';
+import { isVowelSlot, splitSyllables } from '../src/core/phonics';
 import { applyPlacementAnswers, type PlacementAnswer } from '../src/core/placement';
-import { buildReviewLevel, buildWeakWordsLevel, reviewCandidateCount } from '../src/core/progress';
-import { LearningEngine, emptyLearnerData } from '../src/core/learning/engine';
+import { buildChallengeLevel, buildReviewLevel, buildWeakWordsLevel, reviewCandidateCount } from '../src/core/progress';
+import { LearningEngine, emptyLearnerData, parseLearnerData } from '../src/core/learning/engine';
+import { petState, unlockedPetOutfits } from '../src/core/rewards';
+import { matchesSpokenWord } from '../src/game/speech-rec';
 import { createRng } from '../src/core/rng';
 import { createBattleSession } from '../src/core/session';
 
@@ -233,5 +236,70 @@ describe('听写难度与易混词隔离', () => {
     expect(lvl).not.toBeNull();
     expect(lvl.wordIds).toEqual(['apple', 'cat', 'dog', 'bird']);
     expect(lvl.hearts).toBe(4);
+  });
+});
+
+describe('新功能：上海中考路线、自定义听写、自然拼读、挑战赛、宠物衣柜与跟读匹配', () => {
+  it('上海中考核心词课程完整挂入沪教版路线且含例句', () => {
+    const zk = getCourse('sh-zhongkao');
+    expect(zk.route).toBe('shanghai');
+    expect(zk.units.length).toBeGreaterThan(100);
+    const total = zk.units.reduce((a, u) => a + u.words.length, 0);
+    expect(total).toBeGreaterThan(1700);
+    expect(wordById('ability').sentence).toContain('___');
+  });
+
+  it('粘贴词表解析支持多种格式并生成自定义听写关', () => {
+    const list = parseCustomWordList('1. apple 苹果\nbanana, umbrella\n2. nonexistentword 测试词');
+    expect(list.map((x) => x.word)).toEqual(['apple', 'banana', 'umbrella', 'nonexistentword']);
+    expect(list[3].zh).toBe('测试词');
+    const lvl = customDictationLevel(list, { blanks: 0.45 })!;
+    expect(lvl).not.toBeNull();
+    expect(lvl.dictation).toBe(true);
+    expect(lvl.blanks).toBe(0.45);
+    expect(lvl.wordIds.length).toBe(4);
+    expect(wordById('nonexistentword').zh).toBe('测试词');
+  });
+
+  it('自然拼读音节切分与元音识别', () => {
+    expect(splitSyllables('cat')).toEqual(['cat']);
+    expect(splitSyllables('banana').length).toBeGreaterThanOrEqual(2);
+    expect(splitSyllables('umbrella').length).toBeGreaterThanOrEqual(2);
+    expect(isVowelSlot('apple', 0)).toBe(true);
+    expect(isVowelSlot('apple', 1)).toBe(false);
+    expect(isVowelSlot('happy', 4)).toBe(true);
+  });
+
+  it('90 秒守卫挑战赛倒计时到点正常结算过关', () => {
+    const e = new LearningEngine(emptyLearnerData(NOW));
+    const lvl = buildChallengeLevel(e);
+    expect(lvl.timeLimitSec).toBe(90);
+    const { battle } = makeBattle(lvl, 12);
+    battle.hearts = 99;
+    for (let i = 0; i < 950 && !battle.result; i++) {
+      battle.update(0.1);
+      if (battle.call) battle.tapMonster(battle.call.monsterId);
+    }
+    expect(battle.result).toBe('win');
+    expect(battle.timeLeft).toBe(0);
+  });
+
+  it('宠物衣柜装扮可持久化并在孵化后至少解锁 1 件', () => {
+    const e = new LearningEngine(emptyLearnerData(NOW));
+    e.data.pet = { kind: 0, at: NOW, outfit: 3 };
+    for (const w of ['apple', 'banana', 'cat']) {
+      e.record(w, 'recognize', 'perfect', NOW);
+      e.record(w, 'recognize', 'perfect', NOW);
+    }
+    expect(unlockedPetOutfits(e)).toBeGreaterThanOrEqual(1);
+    const parsed = parseLearnerData(e.serialize())!;
+    expect(parsed.pet?.outfit).toBe(3);
+    expect(petState(new LearningEngine(parsed))?.outfit).toBe(3);
+  });
+
+  it('跟读语音匹配支持精确与长词轻微口音容错', () => {
+    expect(matchesSpokenWord('apple', ['Apple!'])).toBe(true);
+    expect(matchesSpokenWord('umbrella', ['umbrela'])).toBe(true);
+    expect(matchesSpokenWord('cat', ['dog'])).toBe(false);
   });
 });

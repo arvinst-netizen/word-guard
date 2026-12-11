@@ -4,7 +4,7 @@ import { getCourse, type RouteId } from '../../core/content/levels';
 import { wordById, WORDS } from '../../core/content/words';
 import { addDailyBonus, limitStatus, makeParentQuiz } from '../../core/parent';
 import { placementLabel } from '../../core/placement';
-import { continueTarget, reviewCandidateCount } from '../../core/progress';
+import { buildChallengeLevel, continueTarget, reviewCandidateCount } from '../../core/progress';
 import {
   CASTLE_NAMES,
   castleTier,
@@ -20,14 +20,29 @@ import {
   RANKS,
   streakInfo,
   unlockedOutfitCount,
+  unlockedPetOutfits,
   wordsToNextOutfit,
 } from '../../core/rewards';
 import { track } from '../analytics';
 import { ctx } from '../context';
+import { openCustomDictationDialog } from '../custom-dictation';
 import { openFeedbackDialog } from '../feedback';
 import { openPetNameDialog } from '../pet-name';
 import { warmArtFiles } from '../pictures';
-import { drawBackdrop, drawBoard, FONT_EN, isPortrait, PALETTE, setupCamera, textStyle, viewH, viewW } from '../theme';
+import {
+  drawBackdrop,
+  drawBoard,
+  FONT_EN,
+  getSkin,
+  isPortrait,
+  isTeenSkin,
+  PALETTE,
+  setSkin,
+  setupCamera,
+  textStyle,
+  viewH,
+  viewW,
+} from '../theme';
 import { makeCastle } from '../ui/castle';
 import { isDialogOpen, openTextDialog } from '../ui/dialog';
 import { makeIcon, type IconName } from '../ui/icons';
@@ -50,25 +65,29 @@ export class MenuScene extends Phaser.Scene {
     const portrait = isPortrait(this);
     drawBackdrop(this);
 
+    const teen = isTeenSkin();
     const g = this.add.graphics();
-    g.fillStyle(PALETTE.grassA, 1);
+    g.fillStyle(teen ? 0x162238 : PALETTE.grassA, 1);
     g.fillRect(0, H * 0.62, W, H * 0.38);
-    g.fillStyle(PALETTE.grassB, 1);
+    g.fillStyle(teen ? 0x1d2d4a : PALETTE.grassB, 1);
     for (let i = 0; i < 4; i++) {
       g.fillRect(0, H * 0.62 + i * H * 0.1 + H * 0.05, W, H * 0.04);
     }
 
-    const titleY = portrait ? H * 0.17 : H * 0.2;
+    const titleY = portrait ? H * 0.17 : H * 0.18;
     const title = this.add
       .text(
         W / 2,
         titleY,
         '单词守卫',
-        textStyle(portrait ? 104 : 96, PALETTE.ink, undefined, { stroke: '#ffffff', strokeThickness: 12 }),
+        textStyle(portrait ? 104 : 92, teen ? PALETTE.white : PALETTE.ink, undefined, {
+          stroke: teen ? '#38bdf8' : '#ffffff',
+          strokeThickness: teen ? 10 : 12,
+        }),
       )
       .setOrigin(0.5);
     this.add
-      .text(W / 2, titleY + (portrait ? 84 : 76), 'WORD  GUARD', textStyle(30, PALETTE.carrotDark, FONT_EN, { letterSpacing: 8 }))
+      .text(W / 2, titleY + (portrait ? 84 : 72), teen ? 'WORD GUARD · TEEN' : 'WORD  GUARD', textStyle(28, teen ? 0x7dd3fc : PALETTE.carrotDark, FONT_EN, { letterSpacing: 8 }))
       .setOrigin(0.5);
     this.tweens.add({
       targets: title,
@@ -90,10 +109,10 @@ export class MenuScene extends Phaser.Scene {
     }
 
     const engine = ctx().engine;
-    this.makePet(W / 2, portrait ? H * 0.47 + 62 : H * 0.55 + 66, portrait);
-    this.makeBadge(W / 2, portrait ? H * 0.553 : H * 0.69);
+    this.makePet(W / 2, portrait ? H * 0.45 + 58 : H * 0.52 + 54, portrait);
+    this.makeBadge(W / 2, portrait ? H * 0.535 : H * 0.645);
 
-    const btnY = portrait ? H * 0.64 : H * 0.8;
+    const btnY = portrait ? H * 0.615 : H * 0.755;
     const seenCount = engine.seenWordIds().length;
     const placeLabel = engine.data.placement ? '重新测水平' : '水平测试';
     const goRoute = (route: RouteId) => this.scene.start('levels', { route });
@@ -221,6 +240,48 @@ export class MenuScene extends Phaser.Scene {
       });
     }
 
+    // 更多玩法快捷条：自定义听写 / 90秒挑战 / 双人PK
+    const extraY = portrait ? btnY + (next ? 252 : 272) : btnY + 70;
+    const extraW = portrait ? 196 : 210;
+    const extraGap = portrait ? 12 : 16;
+    makeButton(
+      this,
+      W / 2 - (extraW + extraGap),
+      extraY,
+      extraW,
+      46,
+      '粘贴词表听写',
+      () => openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId })),
+      { fill: 0xe8f3ff, textColor: PALETTE.ink, fontSize: 18, icon: 'pencil' },
+    );
+    makeButton(
+      this,
+      W / 2,
+      extraY,
+      extraW,
+      46,
+      '90秒守卫挑战',
+      () => {
+        if (lim.over) {
+          this.showRest();
+          return;
+        }
+        const lvl = buildChallengeLevel(engine);
+        this.scene.start('battle', { levelId: lvl.id });
+      },
+      { fill: 0xffe4cc, textColor: PALETTE.ink, fontSize: 18, icon: 'bolt' },
+    );
+    makeButton(
+      this,
+      W / 2 + (extraW + extraGap),
+      extraY,
+      extraW,
+      46,
+      '亲子双人PK',
+      () => this.scene.start('duel'),
+      { fill: 0xe6f7ed, textColor: PALETTE.ink, fontSize: 18, icon: 'star' },
+    );
+
     const pl = engine.data.placement;
     const footer = lim.over
       ? `今天已经学了 ${Math.round(lim.used)} 分钟，明天再来 · 已认识 ${seenCount} 个词`
@@ -229,7 +290,9 @@ export class MenuScene extends Phaser.Scene {
         : (seenCount === 0 ? `${WORDS.length} 个单词等你来认识` : `已经认识 ${seenCount} / ${WORDS.length} 个单词`) +
           (pl ? ` · 水平：${placementLabel(pl.band)}` : seenCount === 0 ? ' · 先做个水平测试吧' : '');
 
-    const footerText = this.add.text(W / 2, portrait ? btnY + (next ? 250 : 280) : btnY + 76, footer, textStyle(22, PALETTE.ink)).setOrigin(0.5);
+    const footerText = this.add
+      .text(W / 2, portrait ? extraY + 46 : extraY + 42, footer, textStyle(20, teen ? 0xcbd5e1 : PALETTE.ink))
+      .setOrigin(0.5);
     if (footerText.width > W - 40) footerText.setScale((W - 40) / footerText.width);
 
     ctx().platform.music.setMood('calm');
@@ -312,7 +375,7 @@ export class MenuScene extends Phaser.Scene {
         .setOrigin(0.5),
     );
     if (pet) {
-      layer.add(new PetView(this, cx, y0 + 250, pet.kind, pet.stage, pet.stage >= 4 ? 0.95 : 1.15));
+      layer.add(new PetView(this, cx, y0 + 250, pet.kind, pet.stage, pet.stage >= 4 ? 0.95 : 1.15, { outfit: pet.outfit }));
     } else {
       layer.add(new MonsterView(this, cx, y0 + 170, -1, 'apple', 0, 1.1, 'hidden'));
     }
@@ -411,6 +474,7 @@ export class MenuScene extends Phaser.Scene {
     const sc = (portrait ? 1.1 : 0.95) * (pet.stage >= 4 ? 0.9 : 1);
     const view = new PetView(this, x, y, pet.kind, pet.stage, sc, {
       crack: pet.stage === 0 ? Math.min(2, pet.points) : 0,
+      outfit: pet.outfit,
     });
     const label = pet.stage === 0 ? `再认识 ${pet.toNext} 个词就孵出来` : pet.name;
     const height =
@@ -422,8 +486,27 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
     addHitZone(190, 200, () => {
       view.cheer();
+      if (pet.stage > 0) this.speakPetPhrase(x, y - height * sc - 54);
       this.showPet();
     });
+  }
+
+  private speakPetPhrase(x: number, y: number): void {
+    const phrases: [string, string][] = [
+      ['Awesome!', '太棒了！'],
+      ['Great job!', '干得好！'],
+      ['You got this!', '你一定行！'],
+      ["Let's go!", '出发守城！'],
+      ['Super star!', '超级明星！'],
+      ['Keep it up!', '继续加油！'],
+    ];
+    const [en, zh] = phrases[Math.floor(Math.random() * phrases.length)];
+    ctx().platform.speech.say(en, { interrupt: true });
+    const pop = this.add
+      .text(x, y, `${en} ${zh}`, textStyle(20, PALETTE.carrotDark, FONT_EN, { backgroundColor: '#fff8e6', padding: { x: 10, y: 4 } }))
+      .setOrigin(0.5)
+      .setDepth(80);
+    this.tweens.add({ targets: pop, y: y - 34, alpha: 0, delay: 900, duration: 500, onComplete: () => pop.destroy() });
   }
 
   private showAdopt(): void {
@@ -479,6 +562,7 @@ export class MenuScene extends Phaser.Scene {
       const px = stages.length === 1 ? cx : cx + (idx === 0 ? -pw / 4 : pw / 4);
       const view = new PetView(this, px, petY, pet.kind, st, st >= 4 ? 0.95 : 1.1, {
         crack: st === 0 ? Math.min(2, pet.points) : 0,
+        outfit: idx === 0 ? pet.outfit : -1,
       });
       if (idx === 1) view.setAlpha(0.35);
       layer.add(view);
@@ -529,16 +613,120 @@ export class MenuScene extends Phaser.Scene {
     const btnY = y0 + 520 - 42;
     if (pet.stage > 0) {
       layer.add(
-        makeButton(this, cx - 84, btnY, 150, 48, pet.named ? '改名字' : '起名字', () => openPetNameDialog(() => this.scene.restart()), {
-          fill: PALETTE.sun,
+        makeButton(this, cx - 156, btnY, 136, 48, '宠物衣柜', () => {
+          layer.destroy();
+          this.showPetWardrobe();
+        }, {
+          fill: 0xe8f3ff,
           textColor: PALETTE.ink,
-          fontSize: 21,
+          fontSize: 20,
         }),
       );
-      layer.add(makeButton(this, cx + 84, btnY, 150, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 21 }));
+      layer.add(
+        makeButton(this, cx, btnY, 136, 48, pet.named ? '改名字' : '起名字', () => openPetNameDialog(() => this.scene.restart()), {
+          fill: PALETTE.sun,
+          textColor: PALETTE.ink,
+          fontSize: 20,
+        }),
+      );
+      layer.add(makeButton(this, cx + 156, btnY, 136, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 20 }));
     } else {
       layer.add(makeButton(this, cx, btnY, 150, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 21 }));
     }
+  }
+
+  private showPetWardrobe(): void {
+    const engine = ctx().engine;
+    const pet = petState(engine);
+    if (!pet || pet.stage <= 0) return;
+    const unlocked = unlockedPetOutfits(engine);
+    const pw = Math.min(viewW(this) - 24, 640);
+    const ph = 540;
+    const { layer, x0, y0, cx } = this.openPanel(pw, ph, `${pet.name}的衣柜`);
+
+    let preview: PetView | undefined;
+    const renderPreview = () => {
+      preview?.destroy();
+      const curOutfit = engine.data.pet?.outfit ?? -1;
+      preview = new PetView(this, cx, y0 + 218, pet.kind, pet.stage, pet.stage >= 4 ? 0.95 : 1.1, { outfit: curOutfit });
+      layer.add(preview);
+    };
+    renderPreview();
+
+    layer.add(
+      this.add
+        .text(cx, y0 + 244, `已解锁 ${unlocked} / ${OUTFITS.length} 种装扮（可同步带进战场！）`, textStyle(17, PALETTE.inkSoft))
+        .setOrigin(0.5),
+    );
+
+    const items: { id: number; label: string; ok: boolean }[] = [
+      { id: -1, label: '无装扮', ok: true },
+      ...OUTFITS.map((name, idx) => ({ id: idx, label: idx < unlocked ? name : `${(idx + 1) * 50}词`, ok: idx < unlocked })),
+    ];
+    const cols = 4;
+    const bw = Math.floor((pw - 48 - (cols - 1) * 8) / cols);
+    const curOutfit = engine.data.pet?.outfit ?? -1;
+
+    items.forEach((item, i) => {
+      const bx = x0 + 24 + (i % cols) * (bw + 8) + bw / 2;
+      const by = y0 + 292 + Math.floor(i / cols) * 52;
+      const active = curOutfit === item.id;
+      layer.add(
+        makeButton(
+          this,
+          bx,
+          by,
+          bw,
+          44,
+          item.label,
+          () => {
+            if (!item.ok || !engine.data.pet) return;
+            engine.data.pet.outfit = item.id;
+            ctx().save();
+            ctx().platform.sfx.play('correct');
+            layer.destroy();
+            this.showPetWardrobe();
+          },
+          {
+            fill: active ? PALETTE.carrot : item.ok ? PALETTE.board : 0xe6dccb,
+            textColor: active ? PALETTE.white : item.ok ? PALETTE.ink : PALETTE.inkSoft,
+            fontSize: 16,
+            disabled: !item.ok,
+          },
+        ),
+      );
+    });
+
+    layer.add(
+      makeButton(
+        this,
+        cx - 88,
+        y0 + ph - 40,
+        150,
+        48,
+        '跟它说话',
+        () => {
+          preview?.cheer();
+          this.speakPetPhrase(cx, y0 + 96);
+        },
+        { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 20 },
+      ),
+    );
+    layer.add(
+      makeButton(
+        this,
+        cx + 88,
+        y0 + ph - 40,
+        150,
+        48,
+        '穿好了',
+        () => {
+          layer.destroy();
+          this.scene.restart();
+        },
+        { fill: PALETTE.carrot, fontSize: 20 },
+      ),
+    );
   }
 
   private makeBadge(cx: number, y: number): void {
@@ -772,11 +960,27 @@ export class MenuScene extends Phaser.Scene {
 
   private makeToggles(W: number, y: number): void {
     const c = ctx();
+    let skinBtn: Phaser.GameObjects.Container | undefined;
     let musicBtn: Phaser.GameObjects.Container | undefined;
     let sfxBtn: Phaser.GameObjects.Container | undefined;
     const render = () => {
+      skinBtn?.destroy();
       musicBtn?.destroy();
       sfxBtn?.destroy();
+      const teen = getSkin() === 'teen';
+      skinBtn = makeButton(
+        this,
+        W - 314,
+        y,
+        112,
+        52,
+        teen ? '少年风' : '童趣风',
+        () => {
+          setSkin(teen ? 'kid' : 'teen');
+          this.scene.restart();
+        },
+        { fill: teen ? 0x334155 : PALETTE.board, textColor: teen ? PALETTE.white : PALETTE.ink, fontSize: 20 },
+      );
       musicBtn = makeButton(
         this,
         W - 192,

@@ -280,6 +280,10 @@ export class Battle {
     return this.retries.length;
   }
 
+  get timeLeft(): number | null {
+    return this.level.timeLimitSec ? Math.max(0, this.level.timeLimitSec - this.time) : null;
+  }
+
   get accuracy(): number {
     const firstTries = this.answers.filter((a) => !a.retry);
     if (firstTries.length === 0) return 0;
@@ -321,6 +325,17 @@ export class Battle {
     if (this.result) return;
     dt = Math.min(dt, 0.1);
     this.time += dt;
+
+    if (this.level.timeLimitSec) {
+      // 挑战赛随时间平滑提速（最高 1.45×），增加冲分爽感
+      const ramp = 1 + Math.min(0.35, (this.time / this.level.timeLimitSec) * 0.35);
+      this.pace = Math.max(this.pace, Math.min(1.45, ramp));
+      if (this.time >= this.level.timeLimitSec) {
+        for (const m of [...this.monsters]) this.flee(m);
+        this.finish('win');
+        return;
+      }
+    }
 
     if (!this.frozen) {
       for (const m of this.monsters) m.x -= m.speed * dt;

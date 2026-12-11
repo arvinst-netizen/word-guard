@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { PALETTE } from '../theme';
 import { uiArtKey } from '../ui-art';
+import { drawOutfit } from './monster';
 
 const PET_KEYS = ['dragon', 'fox', 'owl'] as const;
 
@@ -332,16 +333,16 @@ export class PetView extends Phaser.GameObjects.Container {
     kind: number,
     stage: number,
     scale = 1,
-    opts: { crack?: number; happy?: boolean } = {},
+    opts: { crack?: number; happy?: boolean; outfit?: number } = {},
   ) {
     super(scene, x, y);
     this.kind = kind;
     this.stage = stage;
 
     const key = uiArtKey(`pet-${PET_KEYS[kind]}-${Math.max(0, Math.min(5, stage))}`);
+    const sz =
+      stage <= 0 ? 92 : 88 * PET_STAGE_SCALES[Math.min(5, stage)] + (stage >= 5 ? 62 : stage >= 3 ? 44 : 34);
     if (key) {
-      const sz =
-        stage <= 0 ? 92 : 88 * PET_STAGE_SCALES[Math.min(5, stage)] + (stage >= 5 ? 62 : stage >= 3 ? 44 : 34);
       this.g = scene.add.image(0, 6, key).setOrigin(0.5, 1).setDisplaySize(sz, sz);
       const shadow = scene.add.graphics();
       shadow.fillStyle(PALETTE.shadow, 0.2);
@@ -353,6 +354,15 @@ export class PetView extends Phaser.GameObjects.Container {
       this.g = gfx;
     }
     this.add(this.g);
+
+    if (stage >= 1 && opts.outfit !== undefined && opts.outfit >= 0) {
+      const s = PET_STAGE_SCALES[Math.min(5, stage)];
+      const og = scene.add.graphics();
+      drawOutfit(og, opts.outfit);
+      const oy = key ? -sz * 0.84 : -(88 * s + 10);
+      og.setPosition(0, oy).setScale(Math.max(0.68, s * 0.92));
+      this.add(og);
+    }
 
     const baseScale = { x: this.g.scaleX, y: this.g.scaleY };
     this.setScale(scale);
