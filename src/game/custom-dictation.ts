@@ -1,8 +1,9 @@
 import { customDictationLevel, parseCustomWordList } from '../core/content/levels';
 import { findWordByText } from '../core/content/words';
+import { buildShareUrl, encodeDictationShare } from '../core/share';
 import { track } from './analytics';
 import { ctx } from './context';
-import { isDialogOpen } from './ui/dialog';
+import { copyText, isDialogOpen } from './ui/dialog';
 
 let open = false;
 
@@ -95,6 +96,33 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
     open = false;
     shade.remove();
   };
+  const shareBtn = el(
+    'button',
+    'font-size:16px;padding:10px 14px;border-radius:12px;border:3px solid #4a3426;cursor:pointer;background:#e8f3ff;color:#4a3426;font-weight:700;',
+    '📤 复制全班听写链接',
+  );
+  shareBtn.type = 'button';
+  shareBtn.addEventListener('click', async () => {
+    const parsed = parseCustomWordList(textarea.value);
+    if (!parsed.length) {
+      preview.style.color = '#c0392b';
+      preview.textContent = '请先粘贴至少 1 个英文单词，再生成班级分享链接';
+      textarea.focus();
+      return;
+    }
+    const token = encodeDictationShare({
+      words: parsed,
+      blanks: blankMode === 'half' ? 0.45 : undefined,
+    });
+    const url = buildShareUrl('dict', token);
+    const ok = await copyText(url);
+    preview.style.color = ok ? '#2fa866' : '#c0392b';
+    preview.textContent = ok
+      ? `✅ 全班听写链接已复制（${parsed.length} 词）！直接发到微信班级群，点开即考`
+      : `请手动复制链接：${url}`;
+    track('dictation_share', { words: parsed.length });
+  });
+
   const startBtn = el(
     'button',
     'font-size:17px;padding:10px 20px;border-radius:12px;border:3px solid #4a3426;cursor:pointer;background:#f08a3c;color:#fff;font-weight:700;',
@@ -123,7 +151,7 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
   });
   cancelBtn.addEventListener('click', close);
 
-  btnRow.append(startBtn, cancelBtn);
+  btnRow.append(startBtn, shareBtn, cancelBtn);
   box.appendChild(btnRow);
   shade.appendChild(box);
 

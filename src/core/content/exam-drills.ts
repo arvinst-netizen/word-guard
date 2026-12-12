@@ -1,6 +1,7 @@
 import { shuffle, type Rng } from '../rng';
+import { PHONICS_DRILLS, PHRASE_DRILLS } from './phrases-phonics';
 
-export type ExamDrillMode = 'confusable' | 'wordform';
+export type ExamDrillMode = 'confusable' | 'wordform' | 'phrases' | 'phonics';
 
 export interface ExamDrillItem {
   /** Sentence with ___ blank. */
@@ -559,7 +560,14 @@ export const WORDFORM_DRILLS: readonly ExamDrillItem[] = [
 
 /** Pick N drills in shuffled order, with each item's 4 options also shuffled cleanly. */
 export function pickExamDrills(mode: ExamDrillMode, count: number, rng: Rng): ExamDrillItem[] {
-  const pool = mode === 'confusable' ? CONFUSABLE_DRILLS : WORDFORM_DRILLS;
+  const pool =
+    mode === 'confusable'
+      ? CONFUSABLE_DRILLS
+      : mode === 'wordform'
+        ? WORDFORM_DRILLS
+        : mode === 'phrases'
+          ? PHRASE_DRILLS
+          : PHONICS_DRILLS;
   const picked = shuffle([...pool], rng).slice(0, Math.min(count, pool.length));
   return picked.map((item) => {
     const indices = shuffle([0, 1, 2, 3], rng);

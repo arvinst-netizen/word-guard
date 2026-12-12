@@ -19,9 +19,12 @@ function stageLabel(s: SessionLog): string {
     if (s.level === 'daily-review') return '今日复习';
     if (s.level === 'weak-practice') return '常错词专练';
     if (s.level === 'challenge-90s') return '90秒挑战';
+    if (s.level === 'roguelite-expedition') return '无尽远征';
     if (s.level === 'custom-dictation') return '自定义听写';
     if (s.level === 'exam-confusable') return '形近词辨析';
     if (s.level === 'exam-wordform') return '词性转换';
+    if (s.level === 'exam-phrases') return '高频词组';
+    if (s.level === 'exam-phonics') return '拼读音素';
     return '其他';
   }
   if (lvl.unit === undefined) return lvl.title;

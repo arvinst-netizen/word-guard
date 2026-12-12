@@ -1,0 +1,144 @@
+import { wordFamily } from '../core/content/word-families';
+import { wordById, WORDS } from '../core/content/words';
+import { splitSyllables } from '../core/phonics';
+import { computeStats } from '../core/stats';
+import { ctx } from './context';
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
+}
+
+/**
+ * Open a crisp, print-ready A4 Weak-Words & Ebbinghaus Dictation Worksheet in a new tab/window.
+ */
+export function openPrintableWorksheet(): void {
+  const engine = ctx().engine;
+  const now = ctx().platform.now();
+  const stats = computeStats(engine, now);
+  const profileName = ctx().activeProfile.name;
+
+  // Prefer weak words; if fewer than 12, top up with due/seen words so the sheet is always useful
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const w of stats.weakWords) {
+    if (ids.length >= 20) break;
+    ids.push(w.id);
+    seen.add(w.id);
+  }
+  if (ids.length < 16) {
+    for (const id of engine.seenWordIds()) {
+      if (ids.length >= 20) break;
+      if (!seen.has(id)) {
+        ids.push(id);
+        seen.add(id);
+      }
+    }
+  }
+  if (ids.length < 10) {
+    for (const w of WORDS.slice(0, 16)) {
+      if (ids.length >= 16) break;
+      if (!seen.has(w.id)) {
+        ids.push(w.id);
+        seen.add(w.id);
+      }
+    }
+  }
+
+  const today = new Date(now);
+  const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+  const rows = ids
+    .map((id, idx) => {
+      const w = wordById(id);
+      const syl = splitSyllables(w.en).join(' · ');
+      const fam = wordFamily(w.id)
+        .slice(0, 3)
+        .map((f) => f.en)
+        .join(', ');
+      const clue = w.sentence ? `<div class="sent">${esc(w.sentence)}</div>` : '';
+      const famHtml = fam ? `<span class="fam">词族：${esc(fam)}</span>` : '';
+      return `
+      <tr>
+        <td class="num">${idx + 1}</td>
+        <td class="zh">
+          <div class="meaning">${esc(w.zh)}</div>
+          <div class="meta">音节提示：${esc(syl)} ${famHtml}</div>
+          ${clue}
+        </td>
+        <td class="write">
+          <div class="lines"></div>
+        </td>
+        <td class="write">
+          <div class="lines"></div>
+        </td>
+      </tr>`;
+    })
+    .join('');
+
+  const answerKey = ids
+    .map((id, i) => `<span>${i + 1}. <b>${esc(wordById(id).en)}</b></span>`)
+    .join('');
+
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>单词守卫 · 专属消灭错词默写卷 (${dateStr})</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #2b2118; margin: 0; padding: 16px; background: #fff; }
+  .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 2px solid #4a3426; }
+  .bar h1 { margin: 0; font-size: 20px; }
+  .bar .sub { font-size: 12px; color: #6d5846; margin-top: 3px; }
+  .actions { display: flex; gap: 8px; }
+  .btn { padding: 7px 14px; border: 2px solid #4a3426; border-radius: 8px; background: #f08a3c; color: #fff; font-weight: 700; cursor: pointer; font-size: 14px; }
+  .btn.sec { background: #fff; color: #4a3426; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid #c9b99c; padding: 6px 8px; vertical-align: middle; }
+  th { background: #fff4dc; text-align: left; font-size: 12px; }
+  .num { width: 28px; text-align: center; font-weight: 700; color: #7a5a40; }
+  .zh { width: 44%; }
+  .meaning { font-size: 14px; font-weight: 700; }
+  .meta { font-size: 11px; color: #7a5a40; margin-top: 2px; }
+  .fam { color: #2563eb; margin-left: 6px; }
+  .sent { font-size: 11px; color: #4a3426; margin-top: 2px; font-style: italic; }
+  .write { width: 26%; }
+  .lines { height: 24px; border-top: 1px dashed #d4c5ab; border-bottom: 1.5px solid #9e8c72; background: linear-gradient(to bottom, transparent 48%, #e8dec9 48%, #e8dec9 52%, transparent 52%); }
+  .key { margin-top: 14px; padding-top: 8px; border-top: 1.5px dashed #c9b99c; font-size: 11px; color: #6d5846; line-height: 1.8; }
+  .key span { display: inline-block; margin-right: 12px; }
+  @media print { .actions { display: none; } body { padding: 0; } }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div>
+      <h1>🛡️ 单词守卫 4.0 · 专属消灭错词默写卷</h1>
+      <div class="sub">小守卫：${esc(profileName)} &nbsp;|&nbsp; 日期：${dateStr} &nbsp;|&nbsp; 共 ${ids.length} 词 &nbsp;|&nbsp; 得分：______ / ${ids.length}</div>
+    </div>
+    <div class="actions">
+      <button class="btn" onclick="window.print()">🖨️ 立即打印 / 存为 PDF</button>
+      <button class="btn sec" onclick="window.close()">关闭</button>
+    </div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>中文释义 / 音节与例句提示</th>
+        <th>第一次默写</th>
+        <th>订正 / 复写</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <div class="key"><b>家长核对答案区（可沿虚线折起）：</b><br/>${answerKey}</div>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank');
+  if (win) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  }
+}

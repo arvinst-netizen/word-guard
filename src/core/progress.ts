@@ -16,6 +16,7 @@ import { schoolNextLevel } from './parent';
 export const REVIEW_LEVEL_ID = 'daily-review';
 export const WEAK_PRACTICE_LEVEL_ID = 'weak-practice';
 export const CHALLENGE_LEVEL_ID = 'challenge-90s';
+export const EXPEDITION_LEVEL_ID = 'roguelite-expedition';
 const MIN_REVIEW_WORDS = 8;
 
 export function placementGlobalUnit(pl?: PlacementRecord): number {
@@ -226,6 +227,34 @@ export function buildChallengeLevel(engine: LearningEngine): LevelDef {
     crossSeconds: Math.min(22, diff.crossSeconds),
     spawnGap: [1.8, 2.8],
     wordIds: pool.slice(0, 80),
+  };
+  registerTempLevel(lvl);
+  return lvl;
+}
+
+export function buildExpeditionLevel(engine: LearningEngine): LevelDef {
+  const seen = engine.seenWordIds();
+  const pool =
+    seen.length >= 16
+      ? seen.slice(0, 60)
+      : WORDS.filter((w) => w.set === 'yle-starters' || w.set === 'sh-1a').map((w) => w.id).slice(0, 48);
+  const lvl: LevelDef = {
+    id: EXPEDITION_LEVEL_ID,
+    course: 'expedition',
+    chapter: 'expedition',
+    stage: 2,
+    theme: 'mixed',
+    title: '无尽守卫远征',
+    tip: '每守住 6 只小怪，三选一战术祝福！打造你的最强守城流派',
+    mode: 'listen',
+    showText: false,
+    expedition: true,
+    hearts: 3,
+    monsters: 24,
+    maxOnScreen: 4,
+    crossSeconds: 20,
+    spawnGap: [1.5, 2.3],
+    wordIds: pool,
   };
   registerTempLevel(lvl);
   return lvl;

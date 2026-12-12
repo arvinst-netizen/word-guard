@@ -1,15 +1,16 @@
 import Phaser from 'phaser';
 import { courseArtStage, pickArtForStage } from '../../core/content/art';
-import { getCourse, type RouteId } from '../../core/content/levels';
+import { customDictationLevel, getCourse, type RouteId } from '../../core/content/levels';
 import { wordById, WORDS } from '../../core/content/words';
 import { addDailyBonus, claimParentGoal, limitStatus, makeParentQuiz, parentGoalProgress } from '../../core/parent';
 import { placementLabel } from '../../core/placement';
-import { buildChallengeLevel, continueTarget, reviewCandidateCount } from '../../core/progress';
+import { buildChallengeLevel, buildExpeditionLevel, continueTarget, reviewCandidateCount } from '../../core/progress';
 import {
   CASTLE_NAMES,
   castleTier,
   claimDailyChest,
   dailyStatus,
+  defenseTowers,
   knownWordCount,
   OUTFITS,
   PET_KINDS,
@@ -24,12 +25,15 @@ import {
   unlockedPetOutfits,
   wordsToNextOutfit,
 } from '../../core/rewards';
+import { clearLocationShare, parseLocationShare, type SharedDictationPayload, type SharedGhostPayload } from '../../core/share';
 import { APP_VERSION, track } from '../analytics';
+import { openCloudSyncDialog, readCloudSyncConfig } from '../cloud-sync';
 import { ctx } from '../context';
 import { openCustomDictationDialog } from '../custom-dictation';
 import { openFeedbackDialog } from '../feedback';
 import { openPetNameDialog } from '../pet-name';
 import { warmArtFiles } from '../pictures';
+import { openMicroStoryDialog } from '../story-modal';
 import {
   drawBackdrop,
   drawBoard,
@@ -143,6 +147,13 @@ export class MenuScene extends Phaser.Scene {
       lim.over ? this.showRest() : next && this.scene.start('battle', { levelId: next.level.id });
 
     if (data?.rest) this.time.delayedCall(150, () => this.showRest());
+    const incoming = parseLocationShare();
+    if (incoming) {
+      this.time.delayedCall(120, () => {
+        if (incoming.kind === 'dict') this.showIncomingDictation(incoming.payload);
+        else this.showIncomingGhost(incoming.payload);
+      });
+    }
 
     if (next) {
       const lvl = next.level;
@@ -325,7 +336,7 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
     if (footerText.width > W - 40) footerText.setScale((W - 40) / footerText.width);
 
-    // 极简顶栏（左 2 右 2，横竖屏均零重叠）
+    // 极简顶栏（左 2 + 中档案胶囊 + 右 2，横竖屏均零重叠）
     ctx().platform.music.setMood('calm');
     const topY = portrait ? 50 : 40;
     makeButton(this, 84, topY, 128, 44, '学习记录', () => this.scene.start('stats'), {
@@ -338,6 +349,22 @@ export class MenuScene extends Phaser.Scene {
       textColor: PALETTE.ink,
       fontSize: 19,
     });
+    const activeName = ctx().activeProfile.name;
+    const synced = !!readCloudSyncConfig();
+    makeButton(
+      this,
+      W / 2,
+      topY,
+      portrait ? 154 : 186,
+      42,
+      `${synced ? '☁️ ' : '👤 '}${activeName} ▾`,
+      () => this.showProfilesPanel(),
+      {
+        fill: teen ? 0x334155 : 0xfff8e8,
+        textColor: teen ? PALETTE.white : PALETTE.ink,
+        fontSize: 17,
+      },
+    );
     makeButton(
       this,
       W - 172,
@@ -356,6 +383,239 @@ export class MenuScene extends Phaser.Scene {
       textColor: PALETTE.ink,
       fontSize: 19,
     });
+  }
+
+  private showIncomingDictation(payload: SharedDictationPayload): void {
+    const pw = Math.min(viewW(this) - 32, 520);
+    const ph = 310;
+    const { layer, y0, cx } = this.openPanel(pw, ph, '📢 收到班级听写任务');
+    layer.add(
+      this.add
+        .text(
+          cx,
+          y0 + 110,
+          `共 ${payload.words.length} 个单词${payload.blanks ? '（补字母听写）' : '（整词听写）'}\n${payload.words
+            .slice(0, 8)
+            .map((w) => w.word)
+            .join(' · ')}${payload.words.length > 8 ? ' ……' : ''}`,
+          textStyle(19, PALETTE.ink, undefined, { wordWrap: { width: pw - 56 }, align: 'center' }),
+        )
+        .setOrigin(0.5),
+    );
+    layer.add(
+      makeButton(
+        this,
+        cx - 104,
+        y0 + ph - 52,
+        180,
+        54,
+        '立刻开考！',
+        () => {
+          clearLocationShare();
+          const lvl = customDictationLevel(payload.words, { blanks: payload.blanks });
+          layer.destroy();
+          if (lvl) this.scene.start('battle', { levelId: lvl.id });
+        },
+        { fill: PALETTE.carrot, fontSize: 22 },
+      ),
+    );
+    layer.add(
+      makeButton(
+        this,
+        cx + 104,
+        y0 + ph - 52,
+        150,
+        54,
+        '稍后再说',
+        () => {
+          clearLocationShare();
+          layer.destroy();
+        },
+        { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 20 },
+      ),
+    );
+  }
+
+  private showIncomingGhost(ghost: SharedGhostPayload): void {
+    const pw = Math.min(viewW(this) - 32, 520);
+    const ph = 310;
+    const { layer, y0, cx } = this.openPanel(pw, ph, '👻 收到好友影子挑战');
+    layer.add(
+      this.add
+        .text(
+          cx,
+          y0 + 114,
+          `「${ghost.name}」在 90 秒挑战赛守了 ${ghost.score} 分（击退 ${ghost.defeated} 怪）！\n你们会面对一模一样的出词顺序，敢来破纪录吗？`,
+          textStyle(19, PALETTE.ink, undefined, { wordWrap: { width: pw - 56 }, align: 'center' }),
+        )
+        .setOrigin(0.5),
+    );
+    layer.add(
+      makeButton(
+        this,
+        cx - 104,
+        y0 + ph - 52,
+        190,
+        54,
+        '接受挑战！',
+        () => {
+          clearLocationShare();
+          const lvl = buildChallengeLevel(ctx().engine);
+          layer.destroy();
+          this.scene.start('battle', { levelId: lvl.id, seed: ghost.seed, ghost });
+        },
+        { fill: PALETTE.carrot, fontSize: 22 },
+      ),
+    );
+    layer.add(
+      makeButton(
+        this,
+        cx + 104,
+        y0 + ph - 52,
+        140,
+        54,
+        '下次再战',
+        () => {
+          clearLocationShare();
+          layer.destroy();
+        },
+        { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 20 },
+      ),
+    );
+  }
+
+  private showProfilesPanel(): void {
+    const c = ctx();
+    const pw = Math.min(viewW(this) - 32, 540);
+    const ph = 460;
+    const { layer, x0, y0, cx } = this.openPanel(pw, ph, '切换小守卫档案');
+
+    layer.add(
+      this.add
+        .text(cx, y0 + 74, '一台设备最多支持 3 个独立档案（二胎/兄妹进度互不干扰）', textStyle(16, PALETTE.inkSoft))
+        .setOrigin(0.5),
+    );
+
+    c.profiles.forEach((p, idx) => {
+      const py = y0 + 128 + idx * 66;
+      const active = p.id === c.activeProfile.id;
+      layer.add(
+        makeButton(
+          this,
+          x0 + 168,
+          py,
+          270,
+          52,
+          `${active ? '✓ ' : ''}${p.name}`,
+          async () => {
+            if (!active) {
+              await c.switchProfile(p.id);
+              this.scene.restart();
+            }
+          },
+          { fill: active ? PALETTE.carrot : PALETTE.board, textColor: active ? PALETTE.white : PALETTE.ink, fontSize: 20 },
+        ),
+      );
+      layer.add(
+        makeButton(
+          this,
+          x0 + pw - (p.id === 'default' ? 92 : 148),
+          py,
+          94,
+          46,
+          '改名',
+          () => {
+            openTextDialog({
+              title: '修改小守卫昵称',
+              message: '给这位小守卫起个好记的名字（最多 12 字）：',
+              text: p.name,
+              readOnly: false,
+              short: true,
+              buttons: [
+                {
+                  label: '保存',
+                  primary: true,
+                  onClick: async (val) => {
+                    await c.renameProfile(p.id, val);
+                    this.scene.restart();
+                    return true;
+                  },
+                },
+              ],
+            });
+          },
+          { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 17 },
+        ),
+      );
+      if (p.id !== 'default') {
+        layer.add(
+          makeButton(
+            this,
+            x0 + pw - 58,
+            py,
+            66,
+            46,
+            '删',
+            async () => {
+              await c.deleteProfile(p.id);
+              this.scene.restart();
+            },
+            { fill: 0xffd6d6, textColor: PALETTE.bad, fontSize: 17 },
+          ),
+        );
+      }
+    });
+
+    const bottomBtnY = y0 + ph - 102;
+    if (c.profiles.length < 3) {
+      layer.add(
+        makeButton(
+          this,
+          cx - 116,
+          bottomBtnY,
+          208,
+          48,
+          '+ 新增小守卫',
+          () => {
+            openTextDialog({
+              title: '新增小守卫档案',
+              message: '输入名字（例如“弟弟”或“姐姐”），将拥有完全独立的学习进度与宠物：',
+              text: `小守卫 ${c.profiles.length + 1}`,
+              readOnly: false,
+              short: true,
+              buttons: [
+                {
+                  label: '创建并切换',
+                  primary: true,
+                  onClick: async (val) => {
+                    await c.addProfile(val);
+                    this.scene.restart();
+                    return true;
+                  },
+                },
+              ],
+            });
+          },
+          { fill: 0xe6f7ed, textColor: PALETTE.ink, fontSize: 18 },
+        ),
+      );
+    }
+    layer.add(
+      makeButton(
+        this,
+        c.profiles.length < 3 ? cx + 116 : cx,
+        bottomBtnY,
+        208,
+        48,
+        '☁️ Oracle 云同步',
+        () => {
+          layer.destroy();
+          openCloudSyncDialog(() => this.scene.restart());
+        },
+        { fill: 0xe8f3ff, textColor: PALETTE.ink, fontSize: 18 },
+      ),
+    );
+    layer.add(makeButton(this, cx, y0 + ph - 38, 140, 46, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 21 }));
   }
 
   private showAudioPanel(): void {
@@ -436,20 +696,36 @@ export class MenuScene extends Phaser.Scene {
   private showMoreModes(limitOver: boolean): void {
     const engine = ctx().engine;
     const portrait = isPortrait(this);
-    const pw = Math.min(viewW(this) - 28, portrait ? 640 : 760);
-    const ph = portrait ? 620 : 490;
+    const pw = Math.min(viewW(this) - 24, portrait ? 650 : 820);
+    const ph = portrait ? 710 : 530;
     const { layer, x0, y0, cx } = this.openPanel(pw, ph, '特训与挑战中心');
 
+    const towers = defenseTowers(engine);
     layer.add(
       this.add
-        .text(cx, y0 + 74, '选一种专项玩法，巩固词表、刷中考题型或亲子对战', textStyle(17, PALETTE.inkSoft))
+        .text(cx, y0 + 74, `金卡防御工事：${towers.summary}`, textStyle(16, towers.count > 0 ? PALETTE.good : PALETTE.inkSoft))
         .setOrigin(0.5),
     );
 
     const modes: { title: string; desc: string; fill: number; icon: IconName; onClick: () => void }[] = [
       {
+        title: '无尽守卫远征',
+        desc: '轻肉鸽模式：每波 3 选 1 战术祝福，打造最强流派',
+        fill: 0xfff0d4,
+        icon: 'fire',
+        onClick: () => {
+          layer.destroy();
+          if (limitOver) {
+            this.showRest();
+            return;
+          }
+          const lvl = buildExpeditionLevel(engine);
+          this.scene.start('battle', { levelId: lvl.id });
+        },
+      },
+      {
         title: '粘贴词表听写',
-        desc: '粘贴老师发的单词清单，秒开听写并生成成绩单',
+        desc: '贴老师词单秒开听写，可一键复制全班听写链接',
         fill: 0xe8f3ff,
         icon: 'pencil',
         onClick: () => {
@@ -459,7 +735,7 @@ export class MenuScene extends Phaser.Scene {
       },
       {
         title: '90 秒守卫挑战',
-        desc: '限时提速冲连击，挑战更高守卫得分纪录',
+        desc: '限时提速冲连击，打完可发好友影子 PK 破纪录',
         fill: 0xffe4cc,
         icon: 'bolt',
         onClick: () => {
@@ -483,8 +759,8 @@ export class MenuScene extends Phaser.Scene {
         },
       },
       {
-        title: '上海中考专项',
-        desc: '形近/易混词辨析 + 词性转换填空高频特训',
+        title: '专项特训中心',
+        desc: '形近词辨析 · 词性转换 · 高频词组 · 自然拼读',
         fill: 0xf3e8ff,
         icon: 'tasks',
         onClick: () => {
@@ -492,19 +768,30 @@ export class MenuScene extends Phaser.Scene {
           this.scene.start('exam-drill');
         },
       },
+      {
+        title: '60 秒微故事',
+        desc: '用刚学过的单词读宠物奇幻冒险，答对领 +150 经验',
+        fill: 0xfde8ef,
+        icon: 'chest',
+        onClick: () => {
+          layer.destroy();
+          const ids = engine.seenWordIds().slice(-8);
+          openMicroStoryDialog(ids);
+        },
+      },
     ];
 
-    const cols = portrait ? 1 : 2;
-    const gapX = 16;
-    const gapY = 14;
-    const cw = portrait ? pw - 48 : (pw - 48 - gapX) / 2;
-    const ch = portrait ? 98 : 136;
-    const startY = y0 + 104;
+    const cols = 2;
+    const gapX = 14;
+    const gapY = 12;
+    const cw = (pw - 44 - gapX) / cols;
+    const ch = portrait ? 160 : 114;
+    const startY = y0 + 100;
 
     modes.forEach((m, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
-      const bx = x0 + 24 + col * (cw + gapX);
+      const bx = x0 + 22 + col * (cw + gapX);
       const by = startY + row * (ch + gapY);
       const card = this.add.container(bx + cw / 2, by + ch / 2);
       const cg = this.add.graphics();
@@ -514,16 +801,16 @@ export class MenuScene extends Phaser.Scene {
       cg.fillRoundedRect(-cw / 2, -ch / 2, cw, ch, 15);
       card.add(cg);
 
-      const iconX = -cw / 2 + 38;
-      card.add(makeIcon(this, m.icon, iconX, portrait ? 0 : -14, 34, PALETTE.ink));
+      const iconX = -cw / 2 + 34;
+      card.add(makeIcon(this, m.icon, iconX, portrait ? -32 : -10, 30, PALETTE.ink));
       card.add(
         this.add
-          .text(-cw / 2 + 72, portrait ? -18 : -26, m.title, textStyle(24, PALETTE.ink))
+          .text(-cw / 2 + 64, portrait ? -32 : -22, m.title, textStyle(portrait ? 22 : 22, PALETTE.ink))
           .setOrigin(0, 0.5),
       );
       card.add(
         this.add
-          .text(-cw / 2 + 72, portrait ? 18 : 22, m.desc, textStyle(15, PALETTE.inkSoft, undefined, { wordWrap: { width: cw - 92 } }))
+          .text(-cw / 2 + (portrait ? 20 : 64), portrait ? 24 : 20, m.desc, textStyle(14, PALETTE.inkSoft, undefined, { wordWrap: { width: cw - (portrait ? 36 : 80) } }))
           .setOrigin(0, 0.5),
       );
 
@@ -538,7 +825,7 @@ export class MenuScene extends Phaser.Scene {
       layer.add(card);
     });
 
-    layer.add(makeButton(this, cx, y0 + ph - 38, 150, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
+    layer.add(makeButton(this, cx, y0 + ph - 36, 150, 46, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
   }
 
   private showRest(): void {

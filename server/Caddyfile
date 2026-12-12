@@ -1,0 +1,11 @@
+{$WG_DOMAIN::80} {
+  encode gzip zstd
+
+  handle /api/* {
+    reverse_proxy api:8787
+  }
+
+  handle {
+    respond "Word Guard 4.0 Cloud Sync API is running." 200
+  }
+}

@@ -15,10 +15,12 @@ import { buildWeakWordsLevel } from '../../core/progress';
 import { computeHeatmap, computeStats, type DayStat, type GroupStat, type HeatmapCell, type StatsSummary } from '../../core/stats';
 import { isAnalyticsOff, setAnalyticsOff, track } from '../analytics';
 import { exportBackupCode, importBackupCode } from '../backup';
+import { openCloudSyncDialog } from '../cloud-sync';
 import { ctx } from '../context';
-import { openFeedbackDialog } from '../feedback';
 import { openParentGoalDialog } from '../parent-goal';
+import { openWeeklyPosterDialog } from '../poster';
 import { openWeekReportModal } from '../report';
+import { openPrintableWorksheet } from '../worksheet';
 import { drawBackdrop, drawBoard, FONT_EN, isPortrait, isTeenSkin, PALETTE, setupCamera, textStyle, viewH, viewW } from '../theme';
 import { copyText, isDialogOpen, openTextDialog } from '../ui/dialog';
 import { makeButton } from '../ui/widgets';
@@ -121,13 +123,13 @@ export class StatsScene extends Phaser.Scene {
     const btnY = H - 30 - 16;
     const btnX = (i: number) => W / 2 + (i - 1.5) * (btnW + 10);
 
-    makeButton(this, btnX(0), btnY, btnW, 60, '本周小结', () => !isDialogOpen() && openWeekReportModal(), {
-      fontSize: 22,
+    makeButton(this, btnX(0), btnY, btnW, 60, '战报海报', () => !isDialogOpen() && openWeeklyPosterDialog(), {
+      fontSize: 21,
     });
-    makeButton(this, btnX(1), btnY, btnW, 60, portrait ? '反馈' : '反馈问题或需求', () => openFeedbackDialog(), {
+    makeButton(this, btnX(1), btnY, btnW, 60, portrait ? '打印错词' : '打印 A4 错词卷', () => !isDialogOpen() && openPrintableWorksheet(), {
       fill: PALETTE.sun,
       textColor: PALETTE.ink,
-      fontSize: 21,
+      fontSize: 20,
     });
     makeButton(
       this,
@@ -135,30 +137,9 @@ export class StatsScene extends Phaser.Scene {
       btnY,
       btnW,
       60,
-      '备份进度',
-      () => {
-        if (isDialogOpen()) return;
-        exportBackupCode(engine.data).then((code) =>
-          openTextDialog({
-            title: '备份进度',
-            message:
-              '这串文字就是孩子的全部学习进度。复制下来存好（比如发给自己的微信）。换手机、清了浏览器缓存后，在"恢复进度"里粘贴回来。',
-            text: code,
-            readOnly: true,
-            buttons: [
-              {
-                label: '复制',
-                primary: true,
-                onClick: async (val, setStatus) => {
-                  setStatus((await copyText(val)) ? '已复制，记得存到别处' : '复制失败，请长按文字框手动复制');
-                  return false;
-                },
-              },
-            ],
-          }),
-        );
-      },
-      { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 22 },
+      '☁️ 云同步',
+      () => !isDialogOpen() && openCloudSyncDialog(() => this.scene.restart()),
+      { fill: 0xe8f3ff, textColor: PALETTE.ink, fontSize: 20 },
     );
     makeButton(
       this,
@@ -166,34 +147,51 @@ export class StatsScene extends Phaser.Scene {
       btnY,
       btnW,
       60,
-      '恢复进度',
+      '备份 / 恢复',
       () => {
         if (isDialogOpen()) return;
-        openTextDialog({
-          title: '恢复进度',
-          message: '把之前备份的文字粘贴到下面。注意：恢复后，这台设备上现在的进度会被替换。',
-          readOnly: false,
-          placeholder: 'WG1.……',
-          buttons: [
-            {
-              label: '恢复',
-              primary: true,
-              onClick: async (val, setStatus) => {
-                const parsed = await importBackupCode(val);
-                if (!parsed || !parseLearnerData(JSON.stringify(parsed))) {
-                  setStatus('这串文字不对，请检查是否完整复制');
+        exportBackupCode(engine.data).then((code) =>
+          openTextDialog({
+            title: '备份或恢复本机进度',
+            message:
+              '下方是当前小守卫的备份码。复制保存可防丢失；若要恢复，清空并粘贴旧备份码后点“恢复”即可。也可直接用“本周文字小结”。',
+            text: code,
+            readOnly: false,
+            buttons: [
+              {
+                label: '复制备份码',
+                primary: true,
+                onClick: async (val, setStatus) => {
+                  setStatus((await copyText(val)) ? '已复制，记得存到别处' : '复制失败，请手动复制');
                   return false;
-                }
-                engine.data = parsed;
-                await ctx().save();
-                this.scene.restart();
-                return true;
+                },
               },
-            },
-          ],
-        });
+              {
+                label: '文字周报',
+                onClick: () => {
+                  openWeekReportModal();
+                  return true;
+                },
+              },
+              {
+                label: '恢复此码',
+                onClick: async (val, setStatus) => {
+                  const parsed = await importBackupCode(val);
+                  if (!parsed || !parseLearnerData(JSON.stringify(parsed))) {
+                    setStatus('这串备份码不对，请检查是否完整粘贴');
+                    return false;
+                  }
+                  engine.data = parsed;
+                  await ctx().save();
+                  this.scene.restart();
+                  return true;
+                },
+              },
+            ],
+          }),
+        );
       },
-      { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 22 },
+      { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 20 },
     );
   }
 

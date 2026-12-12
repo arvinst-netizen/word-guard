@@ -2,14 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { Battle, type BattleEvent } from '../src/core/battle/battle';
 import { LEVELS, customDictationLevel, dictationLevel, getCourse, parseCustomWordList, type LevelDef } from '../src/core/content/levels';
 import { pickExamDrills } from '../src/core/content/exam-drills';
+import { buildMicroStory } from '../src/core/content/stories';
 import { wordFamily } from '../src/core/content/word-families';
 import { WORD_LOOKALIKE, wordById, wordVisualGroup } from '../src/core/content/words';
 import { claimParentGoal, parentGoalProgress, setParentGoal } from '../src/core/parent';
 import { isVowelSlot, splitSyllables } from '../src/core/phonics';
 import { applyPlacementAnswers, type PlacementAnswer } from '../src/core/placement';
-import { buildChallengeLevel, buildReviewLevel, buildWeakWordsLevel, reviewCandidateCount } from '../src/core/progress';
+import {
+  buildChallengeLevel,
+  buildExpeditionLevel,
+  buildReviewLevel,
+  buildWeakWordsLevel,
+  reviewCandidateCount,
+} from '../src/core/progress';
 import { LearningEngine, emptyLearnerData, parseLearnerData } from '../src/core/learning/engine';
-import { petPerk, petState, streakInfo, syncStreakFreeze, unlockedPetOutfits } from '../src/core/rewards';
+import { defenseTowers, petPerk, petState, streakInfo, syncStreakFreeze, unlockedPetOutfits } from '../src/core/rewards';
+import {
+  decodeDictationShare,
+  decodeGhostShare,
+  encodeDictationShare,
+  encodeGhostShare,
+  ghostScoreAt,
+} from '../src/core/share';
 import { computeHeatmap } from '../src/core/stats';
 import { matchesSpokenWord } from '../src/game/speech-rec';
 import { createRng } from '../src/core/rng';
@@ -487,5 +501,96 @@ describe('一二梯队升级：FSRS、护签盾、热力图、亲子约定、塔
       expect(item.answer).toBeLessThan(4);
       expect(item.tip.length).toBeGreaterThan(4);
     }
+  });
+});
+
+describe('单词守卫 4.0：轻肉鸽远征、金卡工事、词组/拼读、微故事与分享编解码', () => {
+  it('无尽守卫远征每击退 6 怪触发 3 选 1 战术祝福且选后立刻生效', () => {
+    const e = new LearningEngine(emptyLearnerData(NOW));
+    const lvl = buildExpeditionLevel(e);
+    expect(lvl.expedition).toBe(true);
+    const { battle } = makeBattle(lvl, 9);
+    let offered = false;
+    for (let i = 0; i < 600 && !offered && !battle.result; i++) {
+      battle.update(0.1);
+      for (const ev of battle.drainEvents()) {
+        if (ev.type === 'relicOffer') {
+          offered = true;
+          expect(ev.choices.length).toBe(3);
+          const pick = ev.choices[0].id;
+          expect(battle.pickRelic(pick)).toBe(true);
+          expect(battle.relics).toContain(pick);
+        }
+      }
+      if (!offered && battle.call) battle.tapMonster(battle.call.monsterId);
+    }
+    expect(offered).toBe(true);
+  });
+
+  it('金卡防御工事按金卡数解锁（10 冰霜塔 / 30 驱雾灯塔 / 60 共鸣水晶）', () => {
+    const e = new LearningEngine(emptyLearnerData(NOW));
+    expect(defenseTowers(e).count).toBe(0);
+    const ids = ['apple', 'banana', 'cat', 'dog', 'bird', 'fish', 'milk', 'egg', 'cake', 'book'];
+    for (const id of ids) {
+      e.record(id, 'spell', 'perfect', NOW);
+      e.record(id, 'spell', 'perfect', NOW);
+      e.record(id, 'spell', 'perfect', NOW);
+    }
+    expect(defenseTowers(e).frost).toBe(true);
+    expect(defenseTowers(e).beacon).toBe(false);
+  });
+
+  it('高频词组搭配与自然拼读音素题库可正常抽题且格式完整', () => {
+    const rng = createRng(17);
+    const phrases = pickExamDrills('phrases', 10, rng);
+    const phonics = pickExamDrills('phonics', 10, rng);
+    expect(phrases.length).toBe(10);
+    expect(phonics.length).toBe(10);
+    for (const item of [...phrases, ...phonics]) {
+      expect(item.options.length).toBe(4);
+      expect(new Set(item.options).size).toBe(4);
+      expect(item.answer).toBeGreaterThanOrEqual(0);
+      expect(item.answer).toBeLessThan(4);
+    }
+  });
+
+  it('60 秒微故事生成器结合宠物名与本单元词生成 4 句剧情与 2 道理解题', () => {
+    const story = buildMicroStory(['apple', 'star', 'friend', 'happy'], '小火龙');
+    expect(story.title).toContain('小火龙');
+    expect(story.lines.length).toBe(4);
+    expect(story.questions.length).toBe(2);
+    expect(story.lines[0].en).toContain('apple');
+  });
+
+  it('班级听写分享链接与影子 PK 战绩码编解码无损', () => {
+    const dTok = encodeDictationShare({
+      words: [
+        { word: 'apple', zh: '苹果' },
+        { word: 'umbrella' },
+      ],
+      blanks: 0.45,
+    });
+    const dBack = decodeDictationShare(dTok)!;
+    expect(dBack).not.toBeNull();
+    expect(dBack.words).toEqual([
+      { word: 'apple', zh: '苹果' },
+      { word: 'umbrella' },
+    ]);
+    expect(dBack.blanks).toBe(0.45);
+
+    const gTok = encodeGhostShare({
+      name: '乐乐',
+      score: 1200,
+      defeated: 18,
+      seed: 12345,
+      checkpoints: [100, 250, 400, 550, 700, 850, 950, 1100, 1200],
+    });
+    const gBack = decodeGhostShare(gTok)!;
+    expect(gBack.name).toBe('乐乐');
+    expect(gBack.score).toBe(1200);
+    expect(gBack.seed).toBe(12345);
+    expect(ghostScoreAt(gBack, 0)).toBe(0);
+    expect(ghostScoreAt(gBack, 90)).toBe(1200);
+    expect(ghostScoreAt(gBack, 15)).toBe(175);
   });
 });

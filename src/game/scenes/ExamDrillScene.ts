@@ -68,7 +68,7 @@ export class ExamDrillScene extends Phaser.Scene {
       fontSize: 22,
     });
     this.add
-      .text(W / 2, topY, '上海中考专项练', textStyle(portrait ? 34 : 38, teen ? PALETTE.white : PALETTE.ink))
+      .text(W / 2, topY, '专项特训中心', textStyle(portrait ? 34 : 38, teen ? PALETTE.white : PALETTE.ink))
       .setOrigin(0.5);
 
     this.layer = this.add.container(0, 0);
@@ -100,9 +100,9 @@ export class ExamDrillScene extends Phaser.Scene {
       this.add
         .text(
           W / 2,
-          portrait ? 136 : 112,
-          '直击上海中考英语高频失分题型 · 每轮 10 题 · 支持键盘 1–4 快捷作答',
-          textStyle(portrait ? 20 : 21, teen ? 0xcbd5e1 : PALETTE.inkSoft, FONT_PLAIN, { align: 'center', wordWrap: { width: W - 60 } }),
+          portrait ? 124 : 102,
+          '覆盖低龄自然拼读到上海中考高频考点 · 每轮 10 题 · 支持键盘 1–4 快捷作答',
+          textStyle(portrait ? 19 : 20, teen ? 0xcbd5e1 : PALETTE.inkSoft, FONT_PLAIN, { align: 'center', wordWrap: { width: W - 60 } }),
         )
         .setOrigin(0.5),
     );
@@ -111,43 +111,65 @@ export class ExamDrillScene extends Phaser.Scene {
       {
         mode: 'confusable',
         title: '形近 / 易混词辨析',
-        sub: 'quiet vs quite · borrow vs lend · affect vs effect · except vs accept',
-        sample: '32 组上海中考高频辨析题，带中文速记口诀',
+        sub: 'quiet vs quite · borrow vs lend · affect vs effect',
+        sample: '32 组上海中考高频辨析，带速记口诀',
         fill: 0xffe4cc,
       },
       {
         mode: 'wordform',
         title: '词性转换填空',
-        sub: 'able → ability · polite → impolite · decide → decision · die → death',
-        sample: '38 题仿真“用括号内单词适当形式填空”，带语法点拨',
+        sub: 'able → ability · polite → impolite · die → death',
+        sample: '38 题仿真“用所给词适当形式填空”',
         fill: 0xe4f3ff,
+      },
+      {
+        mode: 'phrases',
+        title: '高频词组搭配',
+        sub: 'look forward to · be proud of · depend on',
+        sample: '30 组上海小升初 & 中考必考语块',
+        fill: 0xe6f7ed,
+      },
+      {
+        mode: 'phonics',
+        title: '自然拼读音素',
+        sub: 'sh / ch / th · ee / oo / ai · Magic E',
+        sample: '24 题听音辨音素，低龄拼读启蒙神器',
+        fill: 0xf3e8ff,
       },
     ];
 
-    const cw = portrait ? W - 48 : Math.min(540, (W - 72) / 2);
-    const ch = portrait ? 280 : 340;
+    const cols = portrait ? 1 : 2;
+    const gapX = 20;
+    const gapY = portrait ? 16 : 20;
+    const cw = portrait ? W - 48 : Math.min(540, (W - 76) / 2);
+    const ch = portrait ? 210 : 238;
+    const totalH = Math.ceil(cards.length / cols) * ch + (Math.ceil(cards.length / cols) - 1) * gapY;
+    const startY = (portrait ? 160 : 136) + Math.max(0, (H - (portrait ? 190 : 160) - totalH) / 2);
+
     cards.forEach((c, i) => {
-      const cx = portrait ? W / 2 : W / 2 + (i === 0 ? -(cw / 2 + 16) : cw / 2 + 16);
-      const cy = portrait ? 320 + i * (ch + 28) : H / 2 + 24;
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const cx = portrait ? W / 2 : W / 2 + (col === 0 ? -(cw / 2 + gapX / 2) : cw / 2 + gapX / 2);
+      const cy = startY + row * (ch + gapY) + ch / 2;
       const g = this.add.graphics();
-      drawBoard(g, cx - cw / 2, cy - ch / 2, cw, ch, 24, c.fill);
+      drawBoard(g, cx - cw / 2, cy - ch / 2, cw, ch, 22, c.fill);
       layer.add(g);
 
-      layer.add(this.add.text(cx, cy - ch / 2 + 54, c.title, textStyle(32, PALETTE.ink)).setOrigin(0.5));
+      layer.add(this.add.text(cx, cy - ch / 2 + 40, c.title, textStyle(28, PALETTE.ink)).setOrigin(0.5));
       layer.add(
         this.add
-          .text(cx, cy - 16, c.sub, textStyle(19, PALETTE.inkSoft, FONT_EN, { align: 'center', wordWrap: { width: cw - 48 } }))
+          .text(cx, cy - 14, c.sub, textStyle(17, PALETTE.inkSoft, FONT_EN, { align: 'center', wordWrap: { width: cw - 40 } }))
           .setOrigin(0.5),
       );
       layer.add(
         this.add
-          .text(cx, cy + 48, c.sample, textStyle(18, PALETTE.ink, FONT_PLAIN, { align: 'center', wordWrap: { width: cw - 48 } }))
+          .text(cx, cy + 24, c.sample, textStyle(16, PALETTE.ink, FONT_PLAIN, { align: 'center', wordWrap: { width: cw - 40 } }))
           .setOrigin(0.5),
       );
       layer.add(
-        makeButton(this, cx, cy + ch / 2 - 48, 220, 56, '开始 10 题训练', () => this.startMode(c.mode), {
+        makeButton(this, cx, cy + ch / 2 - 36, 200, 48, '开始 10 题训练', () => this.startMode(c.mode), {
           fill: PALETTE.carrot,
-          fontSize: 22,
+          fontSize: 20,
         }),
       );
     });
@@ -181,7 +203,14 @@ export class ExamDrillScene extends Phaser.Scene {
     drawBoard(bg, x0, y0, pw, ph, 24);
     layer.add(bg);
 
-    const modeTitle = this.mode === 'confusable' ? '形近 / 易混词辨析' : '词性转换填空';
+    const modeTitle =
+      this.mode === 'confusable'
+        ? '形近 / 易混词辨析'
+        : this.mode === 'wordform'
+          ? '词性转换填空'
+          : this.mode === 'phrases'
+            ? '高频词组搭配'
+            : '自然拼读音素';
     layer.add(
       this.add
         .text(x0 + 28, y0 + 34, `${modeTitle} · 第 ${this.index + 1} / ${this.items.length} 题`, textStyle(21, PALETTE.inkSoft))
@@ -237,6 +266,9 @@ export class ExamDrillScene extends Phaser.Scene {
         ctx().platform.speech.say(item.word!, { interrupt: true });
       });
       layer.add(spk);
+      if (this.mode === 'phonics') {
+        this.time.delayedCall(120, () => ctx().platform.speech.say(item.word!, { interrupt: true }));
+      }
     }
 
     // 4 Option buttons (2x2 grid on landscape, 1x4 on portrait)
@@ -351,7 +383,14 @@ export class ExamDrillScene extends Phaser.Scene {
     const secs = Math.max(5, Math.round((now - this.startedAt) / 1000));
     const xpGain = this.correct * 20 + (this.correct >= 8 ? 50 : 0);
     const win = this.correct >= 6;
-    const levelId = this.mode === 'confusable' ? 'exam-confusable' : 'exam-wordform';
+    const levelId =
+      this.mode === 'confusable'
+        ? 'exam-confusable'
+        : this.mode === 'wordform'
+          ? 'exam-wordform'
+          : this.mode === 'phrases'
+            ? 'exam-phrases'
+            : 'exam-phonics';
 
     engine.addXp(xpGain);
     engine.logSession({

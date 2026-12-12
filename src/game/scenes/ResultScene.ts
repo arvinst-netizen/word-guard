@@ -4,7 +4,8 @@ import { courseArtStage, setArtStage } from '../../core/content/art';
 import { getLevel, nextLevel, type LevelDef } from '../../core/content/levels';
 import { wordFamily } from '../../core/content/word-families';
 import { speakTexts, wordById } from '../../core/content/words';
-import { isLevelUnlocked } from '../../core/progress';
+import { CHALLENGE_LEVEL_ID, isLevelUnlocked } from '../../core/progress';
+import { buildShareUrl, encodeGhostShare, type SharedGhostPayload } from '../../core/share';
 import {
   CASTLE_NAMES,
   castleTier,
@@ -22,7 +23,8 @@ import { ctx } from '../context';
 import { openDictationReportModal } from '../report';
 import { openPetNameDialog } from '../pet-name';
 import { isSpeechRecSupported, listenForWord, stopSpeechRec } from '../speech-rec';
-import { isDialogOpen } from '../ui/dialog';
+import { openMicroStoryDialog } from '../story-modal';
+import { copyText, isDialogOpen } from '../ui/dialog';
 import {
   drawBackdrop,
   drawBoard,
@@ -58,6 +60,9 @@ export interface ResultSceneData {
   newCards: number;
   newGold: number;
   petGrew?: { from: number; to: number };
+  seed?: number;
+  ghost?: SharedGhostPayload;
+  checkpoints?: number[];
 }
 
 function uniqueStrings(arr: string[]): string[] {
@@ -180,6 +185,10 @@ export class ResultScene extends Phaser.Scene {
     } else if (!win) {
       accStr += ' · 点错会扣心，想好了再点';
     }
+    if (d.ghost) {
+      const beat = sc.total >= d.ghost.score;
+      accStr = `${beat ? '🏆 赢了' : '👻 差一点点！'}${d.ghost.name}（${d.ghost.score} 分 vs 我 ${sc.total} 分） · ${accStr}`;
+    }
     const accText = this.add.text(W / 2, scoreY + 70, accStr, textStyle(20, PALETTE.ink)).setOrigin(0.5);
     if (accText.width > pw - 40) accText.setScale((pw - 40) / accText.width);
 
@@ -233,6 +242,35 @@ export class ResultScene extends Phaser.Scene {
         '听写结果单',
         () => openDictationReportModal(level.title, d.answers),
         PALETTE.good,
+      ]);
+    }
+    if (level.id === CHALLENGE_LEVEL_ID && d.seed) {
+      actions.push([
+        '发好友比一比',
+        async () => {
+          const token = encodeGhostShare({
+            name: ctx().activeProfile.name,
+            score: sc.total,
+            defeated: sc.defeated,
+            seed: d.seed!,
+            checkpoints: d.checkpoints ?? [],
+          });
+          const url = buildShareUrl('ghost', token);
+          const ok = await copyText(url);
+          const pop = this.add
+            .text(W / 2, btnY - 96, ok ? '✅ 影子挑战链接已复制！发给好友来破你的纪录' : '复制失败，请稍后重试', textStyle(20, PALETTE.white, undefined, { backgroundColor: '#2fa866ee', padding: { x: 14, y: 6 } }))
+            .setOrigin(0.5)
+            .setDepth(90);
+          this.time.delayedCall(2600, () => pop.active && pop.destroy());
+        },
+        0x5b8def,
+      ]);
+    }
+    if (win && (d.unitCompleted || level.boss)) {
+      actions.push([
+        '读微故事',
+        () => openMicroStoryDialog(level.wordIds),
+        0x7c3aed,
       ]);
     }
     if (win && canNext && nxt) {

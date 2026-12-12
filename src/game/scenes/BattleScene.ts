@@ -7,6 +7,7 @@ import {
   type StartSkill,
   type DefeatGain,
   type MonsterState,
+  type RelicDef,
 } from '../../core/battle/battle';
 import { courseArtStage, setArtStage } from '../../core/content/art';
 import { COURSES, getLevel, type LevelDef } from '../../core/content/levels';
@@ -16,6 +17,7 @@ import { isVowelSlot, syllableBreakIndices } from '../../core/phonics';
 import {
   castleTier,
   collectionCounts,
+  defenseTowers,
   isUnitCompleted,
   knownWordCount,
   OUTFITS,
@@ -26,6 +28,7 @@ import {
 } from '../../core/rewards';
 import { createRng } from '../../core/rng';
 import { createBattleSession } from '../../core/session';
+import { ghostScoreAt, type SharedGhostPayload } from '../../core/share';
 import { track } from '../analytics';
 import { ctx } from '../context';
 import { computeLayout, type BattleLayout } from '../layout';
@@ -75,6 +78,8 @@ interface BossVisual {
 export interface BattleSceneData {
   levelId: string;
   shield?: boolean;
+  seed?: number;
+  ghost?: SharedGhostPayload;
   resume?: { battle: Battle };
 }
 
@@ -118,6 +123,10 @@ export class BattleScene extends Phaser.Scene {
   private resumeData?: { battle: Battle };
   private hpPulsing = false;
   private dangerGlow?: Phaser.GameObjects.Graphics;
+  private battleSeed = 1;
+  private ghost?: SharedGhostPayload;
+  private ghostText?: Phaser.GameObjects.Text;
+  private ghostCheckpoints: number[] = [];
 
   constructor() {
     super('battle');
@@ -128,6 +137,9 @@ export class BattleScene extends Phaser.Scene {
     setArtStage(courseArtStage(this.level.course));
     this.resumeData = data.resume;
     this.withShield = !!data.shield;
+    this.ghost = data.ghost;
+    this.battleSeed = data.seed ?? data.ghost?.seed ?? ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
+    this.ghostCheckpoints = [];
     this.skillUses = 0;
   }
 
@@ -175,7 +187,7 @@ export class BattleScene extends Phaser.Scene {
       this.petStageAtStart = petState(ctx().engine)?.stage ?? 0;
       this.unitDoneAtStart =
         this.level.unit !== undefined && isUnitCompleted(ctx().engine, this.level.course, this.level.unit);
-      const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
+      const seed = this.battleSeed;
       this.battle = createBattleSession(this.level, ctx().engine, createRng(seed), () => ctx().platform.now(), {
         shield: this.withShield ? 1 : 0,
       });
@@ -281,7 +293,20 @@ export class BattleScene extends Phaser.Scene {
       view.setDepth(10 + (this.L.portrait ? pos.y / 2000 : pos.y / 1000));
     }
     this.updateMusic();
-    if (this.level.timeLimitSec) this.redrawTop();
+    if (this.level.timeLimitSec) {
+      this.redrawTop();
+      const cpIdx = Math.floor(this.battle.time / 10) - 1;
+      if (cpIdx >= 0 && cpIdx < 9 && this.ghostCheckpoints.length <= cpIdx) {
+        this.ghostCheckpoints.push(this.battle.score);
+      }
+      if (this.ghost && this.ghostText) {
+        const gs = ghostScoreAt(this.ghost, this.battle.time);
+        const lead = this.battle.score - gs;
+        const badge = lead >= 0 ? `领先 +${lead}` : `落后 ${lead}`;
+        this.ghostText.setText(`👻 ${this.ghost.name} ${gs} 分  vs  我 ${this.battle.score} 分（${badge}）`);
+        this.ghostText.setColor(lead >= 0 ? '#2fa866' : '#e0484d');
+      }
+    }
   }
 
   private updateMusic(): void {
@@ -469,6 +494,8 @@ export class BattleScene extends Phaser.Scene {
       .setVisible(false);
 
     this.makeCastleHp();
+    this.makeTowerBadge();
+    this.makeGhostBar();
     this.makeSkillButton();
     this.makeShieldIcon();
     this.makePet();
@@ -476,6 +503,41 @@ export class BattleScene extends Phaser.Scene {
     this.redrawTop();
     this.refreshScore(false);
     this.refreshCombo(false);
+  }
+
+  private makeTowerBadge(): void {
+    const t = defenseTowers(ctx().engine);
+    if (t.count <= 0) return;
+    const icons: string[] = [];
+    if (t.frost) icons.push('❄️冰霜塔');
+    if (t.beacon) icons.push('💡驱雾灯');
+    if (t.crystal) icons.push('💎水晶');
+    const { field, portrait, W } = this.L;
+    this.add
+      .text(
+        portrait ? 16 : field.x + 12,
+        portrait ? field.y + 16 : field.y + field.h - 18,
+        icons.join(' '),
+        textStyle(14, PALETTE.ink, undefined, { backgroundColor: '#fff4dccc', padding: { x: 8, y: 3 } }),
+      )
+      .setOrigin(0, 0.5)
+      .setDepth(28)
+      .setScale(portrait && W < 740 ? 0.92 : 1);
+  }
+
+  private makeGhostBar(): void {
+    this.ghostText = undefined;
+    if (!this.ghost) return;
+    const { W, field } = this.L;
+    this.ghostText = this.add
+      .text(
+        W / 2,
+        field.y + 18,
+        `👻 ${this.ghost.name} 0 分  vs  我 0 分`,
+        textStyle(17, PALETTE.ink, undefined, { backgroundColor: '#fff8e6ee', padding: { x: 12, y: 4 } }),
+      )
+      .setOrigin(0.5)
+      .setDepth(62);
   }
 
   private makePet(): void {
@@ -1389,6 +1451,27 @@ export class BattleScene extends Phaser.Scene {
         this.pet?.cheer(34);
         break;
       }
+      case 'bossAffix': {
+        const { W, field } = this.L;
+        sfx.play('escape');
+        const msg = ev.affix === 'split' ? 'Boss 分裂出快跑小怪！' : 'Boss 召唤出幻影干扰怪！';
+        this.floatText(W / 2, field.y + field.h * 0.62, msg, PALETTE.bad, 30, 1200);
+        break;
+      }
+      case 'relicOffer': {
+        this.showRelicOffer(ev.wave, ev.choices);
+        break;
+      }
+      case 'relicTrigger': {
+        sfx.play('streak', 1.3);
+        const { W, field } = this.L;
+        this.floatText(W / 2, field.y + field.h * 0.45, ev.text, 0x2563eb, 28, 1000);
+        this.redrawTop();
+        this.refreshScore(true);
+        this.refreshSkill();
+        if (this.battle.shield > 0 && !this.shieldIcon) this.makeShieldIcon();
+        break;
+      }
       case 'end':
         this.finish();
         break;
@@ -1879,6 +1962,56 @@ export class BattleScene extends Phaser.Scene {
     );
   }
 
+  private showRelicOffer(wave: number, choices: RelicDef[]): void {
+    this.running = false;
+    ctx().platform.sfx.play('card');
+    const layer = this.makeOverlay();
+    const { W, H, portrait } = this.L;
+    const pw = Math.min(W - 30, portrait ? 640 : 780);
+    const ph = portrait ? 520 : 380;
+    const x0 = W / 2 - pw / 2;
+    const y0 = H / 2 - ph / 2;
+    const g = this.add.graphics();
+    drawBoard(g, x0, y0, pw, ph, 26);
+    layer.add(g);
+
+    layer.add(this.add.text(W / 2, y0 + 44, `✨ 第 ${wave} 波通关 · 选一个战术祝福`, textStyle(30, PALETTE.carrotDark)).setOrigin(0.5));
+
+    const cols = portrait ? 1 : 3;
+    const gap = 14;
+    const cw = portrait ? pw - 48 : (pw - 48 - gap * 2) / 3;
+    const ch = portrait ? 116 : 210;
+
+    choices.forEach((rel, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const cx = portrait ? W / 2 : x0 + 24 + cw / 2 + col * (cw + gap);
+      const cy = y0 + (portrait ? 136 + row * (ch + gap) : 210);
+      const card = this.add.container(cx, cy);
+      const cg = this.add.graphics();
+      cg.fillStyle(PALETTE.ink, 1);
+      cg.fillRoundedRect(-cw / 2 - 3, -ch / 2 - 3, cw + 6, ch + 6, 18);
+      cg.fillStyle(0xfff9ec, 1);
+      cg.fillRoundedRect(-cw / 2, -ch / 2, cw, ch, 15);
+      card.add(cg);
+      card.add(this.add.text(0, portrait ? -22 : -44, rel.name, textStyle(24, PALETTE.ink)).setOrigin(0.5));
+      card.add(
+        this.add
+          .text(0, portrait ? 20 : 18, rel.desc, textStyle(16, PALETTE.inkSoft, undefined, { wordWrap: { width: cw - 24 }, align: 'center' }))
+          .setOrigin(0.5),
+      );
+      card.setSize(cw, ch).setInteractive({ useHandCursor: true });
+      card.on('pointerup', () => {
+        ctx().platform.sfx.play('win');
+        this.closeOverlay();
+        this.battle.pickRelic(rel.id);
+        for (const ev of this.battle.drainEvents()) this.handle(ev);
+        this.running = true;
+      });
+      layer.add(card);
+    });
+  }
+
   private makeOverlay(): Phaser.GameObjects.Container {
     const { W, H } = this.L;
     const c = this.add.container(0, 0).setDepth(100);
@@ -1982,6 +2115,11 @@ export class BattleScene extends Phaser.Scene {
       xpGain,
       newCards: Math.max(0, collectionCounts(engine).lit - this.albumAtStart.lit),
       newGold: Math.max(0, collectionCounts(engine).gold - this.albumAtStart.gold),
+      seed: this.battleSeed,
+      ghost: this.ghost,
+      checkpoints: this.level.timeLimitSec
+        ? [...this.ghostCheckpoints, summary.total].slice(0, 9)
+        : undefined,
     };
 
     const pet = petState(engine);

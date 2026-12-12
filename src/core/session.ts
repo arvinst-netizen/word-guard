@@ -2,7 +2,7 @@ import { Battle } from './battle/battle';
 import type { LevelDef } from './content/levels';
 import { pictureGroup, wordById, wordVisualGroup } from './content/words';
 import type { LearningEngine } from './learning/engine';
-import { petPerk, petState } from './rewards';
+import { defenseTowers, petPerk, petState } from './rewards';
 import { shuffle, type Rng } from './rng';
 
 const MAX_REVIEW_EXTRAS = 4;
@@ -28,6 +28,7 @@ export function createBattleSession(
 ): Battle {
   const pet = petState(engine);
   const perk = petPerk(pet?.stage ?? 0, pet?.kind);
+  const towers = defenseTowers(engine);
   const onceQueue = level.eachOnce ? shuffle([...level.wordIds], rng) : null;
   const skill = level.mode === 'spell' ? 'spell' : 'recognize';
 
@@ -84,5 +85,6 @@ export function createBattleSession(
     freezeBonus: perk.freeze,
     scoreBoost: perk.scoreBoost,
     extraSpellChance: perk.extraSpellChance,
+    towers,
   });
 }

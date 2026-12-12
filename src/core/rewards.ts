@@ -348,3 +348,30 @@ export function petPerk(stage: number, kind?: number): PetPerk {
     : '';
   return { energy, freeze, bonusShield: 0, scoreBoost: false, extraSpellChance: 0, text };
 }
+
+export interface DefenseTowers {
+  frost: boolean;
+  beacon: boolean;
+  crystal: boolean;
+  count: number;
+  summary: string;
+}
+
+/** Gold cards (mastered spelling) unlock passive castle fortifications. */
+export function defenseTowers(engine: LearningEngine): DefenseTowers {
+  const { gold } = collectionCounts(engine);
+  const frost = gold >= 10;
+  const beacon = gold >= 30;
+  const crystal = gold >= 60;
+  const parts: string[] = [];
+  if (frost) parts.push('冰霜减速塔');
+  if (beacon) parts.push('驱雾灯塔');
+  if (crystal) parts.push('共鸣水晶');
+  return {
+    frost,
+    beacon,
+    crystal,
+    count: parts.length,
+    summary: parts.length ? parts.join(' · ') : `还差 ${Math.max(0, 10 - gold)} 张金卡解锁首座冰霜塔`,
+  };
+}

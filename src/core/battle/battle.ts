@@ -9,6 +9,22 @@ import { pickWeighted, shuffle, type Rng } from '../rng';
 
 export type MonsterVariant = 'normal' | 'fast' | 'big' | 'gold';
 export type StartSkill = 'freeze' | 'reveal' | 'heart';
+export type RelicId = 'lightning' | 'mire' | 'shield' | 'heal' | 'lens' | 'frenzy';
+
+export interface RelicDef {
+  id: RelicId;
+  name: string;
+  desc: string;
+}
+
+export const RELIC_DEFS: readonly RelicDef[] = [
+  { id: 'lightning', name: '⚡ 连锁闪电', desc: '每 3 连击自动劈走场上 1 只诱饵怪并 +30 分' },
+  { id: 'mire', name: '❄️ 寒冰泥沼', desc: '全场小怪前进速度永久降低 22%' },
+  { id: 'shield', name: '🛡️ 圣光护盾', desc: '立刻获得 +1 面城堡护盾抵挡失误' },
+  { id: 'heal', name: '❤️ 生命泉水', desc: '立刻恢复 +1 颗城堡红心（不超过上限）' },
+  { id: 'lens', name: '🔍 洞察透镜', desc: '本局后续所有得分额外 +20%' },
+  { id: 'frenzy', name: '🔥 战意充能', desc: '立刻充满技能能量，且冰冻技能多 +2 秒' },
+];
 
 export interface MonsterState {
   id: number;
@@ -64,7 +80,10 @@ export type BattleEvent =
   | { type: 'finalWave' }
   | { type: 'bossMist'; monsterId: number }
   | { type: 'mistClear'; monsterId: number }
+  | { type: 'bossAffix'; affix: 'split' | 'phantom' }
   | { type: 'scoreBoost'; seconds: number }
+  | { type: 'relicOffer'; wave: number; choices: RelicDef[] }
+  | { type: 'relicTrigger'; relic: RelicId; text: string }
   | {
       type: 'wrongTap';
       monsterId: number;
@@ -108,6 +127,7 @@ export interface BattleDeps {
   freezeBonus?: number;
   scoreBoost?: boolean;
   extraSpellChance?: number;
+  towers?: { frost: boolean; beacon: boolean; crystal: boolean };
 }
 
 export interface BattleSummary {
@@ -187,6 +207,11 @@ export class Battle {
   enraged = false;
   finalWave = false;
   scoreBoostUntil = 0;
+  relics: RelicId[] = [];
+  pendingRelics: RelicDef[] | null = null;
+  private nextRelicAt = 6;
+  private extraFreeze = 0;
+  private beaconMistTimer = 0;
   pace = 1;
   private form: number[] = [];
   private nextId = 1;
@@ -259,9 +284,25 @@ export class Battle {
       });
       return;
     }
-    const seconds = 6 + (this.deps.freezeBonus ?? 0);
+    const seconds = 6 + (this.deps.freezeBonus ?? 0) + this.extraFreeze;
     this.freezeUntil = this.time + seconds;
     this.events.push({ type: 'freeze', seconds });
+  }
+
+  pickRelic(id: RelicId): boolean {
+    if (!this.pendingRelics || !this.pendingRelics.some((r) => r.id === id)) return false;
+    this.pendingRelics = null;
+    this.relics.push(id);
+    if (id === 'shield') {
+      this.shield += 1;
+    } else if (id === 'heal') {
+      this.hearts = Math.min(this.maxHearts, this.hearts + 1);
+    } else if (id === 'frenzy') {
+      this.energy = 5;
+      this.extraFreeze += 2;
+    }
+    this.events.push({ type: 'relicTrigger', relic: id, text: RELIC_DEFS.find((r) => r.id === id)?.name ?? id });
+    return true;
   }
 
   get bossHp(): number {
@@ -341,9 +382,23 @@ export class Battle {
   }
 
   update(dt: number): void {
-    if (this.result) return;
+    if (this.result || this.pendingRelics) return;
     dt = Math.min(dt, 0.1);
     this.time += dt;
+
+    // 驱雾灯塔：金卡 >= 30 时，Boss 冰雾 3 秒后自动驱散
+    if (this.deps.towers?.beacon) {
+      const misted = this.monsters.find((m) => m.mist);
+      if (misted) {
+        this.beaconMistTimer += dt;
+        if (this.beaconMistTimer >= 3) {
+          this.beaconMistTimer = 0;
+          this.clearMist(misted.id);
+        }
+      } else {
+        this.beaconMistTimer = 0;
+      }
+    }
 
     if (this.level.timeLimitSec) {
       // 挑战赛随时间平滑提速（最高 1.45×），增加冲分爽感
@@ -357,7 +412,10 @@ export class Battle {
     }
 
     if (!this.frozen) {
-      for (const m of this.monsters) m.x -= m.speed * dt;
+      const frostMult = this.deps.towers?.frost ? 0.88 : 1;
+      const mireMult = this.relics.includes('mire') ? 0.78 : 1;
+      const spdMult = frostMult * mireMult;
+      for (const m of this.monsters) m.x -= m.speed * spdMult * dt;
     }
 
     for (const m of this.monsters.filter((m) => m.decoy && m.x <= DECOY_FLEE_X)) {
@@ -513,7 +571,10 @@ export class Battle {
     const c = this.call!;
     const clean = c.wrongs === 0 && !c.hinted;
     const elapsed = this.time - c.startedAt;
-    const mult = (this.finalWave ? 1.5 : 1) * (this.scoreBoosted ? 1.5 : 1);
+    const mult =
+      (this.finalWave ? 1.5 : 1) *
+      (this.scoreBoosted ? 1.5 : 1) *
+      (this.relics.includes('lens') ? 1.2 : 1);
 
     // 精英护盾怪：首次命中震碎护盾并击退，保留到后续再次击破
     if (m.armored && this.mode !== 'spell') {
@@ -545,16 +606,31 @@ export class Battle {
 
     this.combo = clean ? this.combo + 1 : 0;
     this.bestCombo = Math.max(this.bestCombo, this.combo);
-    if (clean) this.energy = Math.min(5, this.energy + 1);
+    if (clean) {
+      const crystalExtra = this.deps.towers?.crystal && this.combo > 0 && this.combo % 5 === 0 ? 1 : 0;
+      this.energy = Math.min(5, this.energy + 1 + crystalExtra);
+    }
 
     const fast = clean && this.mode !== 'spell' && elapsed <= 3;
     const base = outcome === 'perfect' ? SCORING.perfect : SCORING.recovered;
-    const comboPts = clean
+    const rawCombo = clean
       ? Math.min(Math.max(0, this.combo - 1), SCORING.comboCap) * SCORING.comboStep
       : 0;
+    const comboPts = this.deps.towers?.crystal ? Math.round(rawCombo * 1.2) : rawCombo;
+    const beaconBonus = clean && this.deps.towers?.beacon ? 10 : 0;
     const bonus = outcome === 'perfect' ? VARIANTS[m.variant ?? 'normal'].bonus : 0;
-    const points = Math.round((base + comboPts + (fast ? SCORING.fast : 0) + bonus) * mult);
+    const points = Math.round((base + comboPts + (fast ? SCORING.fast : 0) + bonus + beaconBonus) * mult);
     this.score += points;
+
+    // 连锁闪电遗物：每 3 连击自动劈走场上 1 只诱饵怪
+    if (clean && this.combo > 0 && this.combo % 3 === 0 && this.relics.includes('lightning')) {
+      const decoy = this.monsters.find((x) => x.decoy);
+      if (decoy) {
+        this.flee(decoy);
+        this.score += 30;
+        this.events.push({ type: 'relicTrigger', relic: 'lightning', text: '⚡ 连锁闪电劈走诱饵怪 +30' });
+      }
+    }
 
     this.adapt(+(outcome === 'perfect' && (this.mode === 'spell' ? elapsed <= 12 : elapsed <= 3)));
 
@@ -574,10 +650,47 @@ export class Battle {
     if (this.level.boss && !this.enraged && this.bossHp > 0 && this.bossHp <= this.level.monsters / 2) {
       this.enraged = true;
       this.events.push({ type: 'enrage' });
-      const mistTarget = this.monsters.find((x) => !x.decoy && !x.mist);
-      if (mistTarget) {
-        mistTarget.mist = true;
-        this.events.push({ type: 'bossMist', monsterId: mistTarget.id });
+      const affix =
+        this.level.bossAffix ??
+        (['mist', 'split', 'phantom'][(this.level.unit ?? 0) % 3] as 'mist' | 'split' | 'phantom');
+      if (affix === 'mist') {
+        const mistTarget = this.monsters.find((x) => !x.decoy && !x.mist);
+        if (mistTarget) {
+          mistTarget.mist = true;
+          this.events.push({ type: 'bossMist', monsterId: mistTarget.id });
+        }
+      } else if (affix === 'split' || affix === 'phantom') {
+        const onScreen = new Set(this.monsters.map((x) => x.wordId));
+        const extraWord = this.deps.pickWord(onScreen, this.recent);
+        if (extraWord) {
+          const usedLanes = new Set(this.monsters.map((x) => x.lane));
+          const lane = [0, 1, 2, 3].find((l) => !usedLanes.has(l)) ?? 0;
+          const extra: MonsterState = {
+            id: this.nextId++,
+            lane,
+            x: 0.94,
+            speed: (1 / this.level.crossSeconds) * (affix === 'split' ? 1.25 : 1.05),
+            wordId: extraWord,
+            kind: Math.floor(this.deps.rng() * 4),
+            variant: affix === 'split' ? 'fast' : 'normal',
+            decoy: true,
+          };
+          this.monsters.push(extra);
+          this.events.push({ type: 'spawn', monster: { ...extra } });
+          this.events.push({ type: 'bossAffix', affix });
+        }
+      }
+    }
+
+    // 轻肉鸽远征模式：每击败 6 只小怪弹出 3 选 1 战术祝福
+    if (this.level.expedition) {
+      const defeatedCount = this.answers.filter((a) => a.outcome !== 'missed').length;
+      if (defeatedCount >= this.nextRelicAt && defeatedCount < this.level.monsters) {
+        this.nextRelicAt += 6;
+        const pool = RELIC_DEFS.filter((r) => r.id === 'shield' || r.id === 'heal' || !this.relics.includes(r.id));
+        const choices = shuffle([...(pool.length >= 3 ? pool : RELIC_DEFS)], this.deps.rng).slice(0, 3);
+        this.pendingRelics = choices;
+        this.events.push({ type: 'relicOffer', wave: Math.floor(defeatedCount / 6), choices });
       }
     }
   }

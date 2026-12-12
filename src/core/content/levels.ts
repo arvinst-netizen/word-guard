@@ -50,6 +50,8 @@ export interface LevelDef {
   dictation?: boolean;
   eachOnce?: boolean;
   boss?: boolean;
+  bossAffix?: 'mist' | 'split' | 'phantom';
+  expedition?: boolean;
   timeLimitSec?: number;
   hearts?: number;
   monsters: number;
