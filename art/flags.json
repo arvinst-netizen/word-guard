@@ -76,5 +76,6 @@
 "millilitre@ket": "The image contains the letters 'ml'.",
 "paradise@ket": "The image is too easily confused with 'island', 'beach', or 'rainbow' rather than the abstract concept of 'paradise'.",
 "be known as@ket": "The grammatical phrase 'be known as' is too abstract to be guessed from this image; children will likely guess 'boot', 'Italy', or 'look like'.",
-"coloured@ket": "The word 'coloured' is too abstract to guess from this image (looks like 'friends'), and referring to people as 'coloured' is outdated and offensive in modern English."
+"coloured@ket": "The word 'coloured' is too abstract to guess from this image (looks like 'friends'), and referring to people as 'coloured' is outdated and offensive in modern English.",
+"die of@pet": "The image is more likely to be guessed as 'cold', 'freeze', or 'dinosaur' rather than the verb phrase 'die of'."
 }
