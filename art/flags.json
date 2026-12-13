@@ -64,5 +64,7 @@
 "pronunciation@pet": "The image contains letters (p, b) and phonetic symbols, which violates the no-letters rule.",
 "deal@pet": "The image shows a card game in progress rather than the specific action of dealing (distributing) cards.",
 "ever@pet": "The image represents 'castle' or 'happy' rather than the abstract word 'ever', which is too difficult for children to guess from this scene.",
-"everyday@pet": "The image contains letters representing the days of the week (M, T, W, T, F, S, S)."
+"everyday@pet": "The image contains letters representing the days of the week (M, T, W, T, F, S, S).",
+"impression@pet": "The scene is too easily confused with 'friendship', 'greeting', or 'shake hands' rather than 'impression'.",
+"just@pet": "The concept of 'just' is too abstract to be easily guessed from a glass being filled with water, which children might mistake for 'pour' or 'full'."
 }
