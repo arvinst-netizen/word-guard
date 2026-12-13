@@ -3,26 +3,26 @@
  "message": "everything@pet：Vertex AI 返回 429：{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Resource exhausted. Please try again later. Please refer to https://cloud.google.com/vertex-ai/generative-ai/docs/error-code-429 for more details.\",\n    \"status\": \"RESOURCE_EXHAUSTED\"\n  }\n}\n",
  "planned": 3832,
  "words": 3832,
- "drawn": 3807,
+ "drawn": 3839,
  "jobs": 4370,
- "covered": 3986,
+ "covered": 4018,
  "pairs": 4662,
- "flagged": 68,
- "failed": 4,
+ "flagged": 69,
+ "failed": 5,
  "this_round": 32,
  "complete": false,
  "mode": "full",
- "spend": 222.95,
+ "spend": 224.8,
  "budget": 280.0,
  "spend_by": {
   "plan": 7.6558,
-  "draw": 189.1866,
-  "check": 26.1063
+  "draw": 190.7897,
+  "check": 26.3591
  },
  "image_model": [
   "gemini-nano-banana-2.1",
   "1K"
  ],
  "text_model": "gemini-3.5-flash",
- "at": "2026-12-13 12:33:35 UTC"
+ "at": "2026-12-13 13:15:48 UTC"
 }
