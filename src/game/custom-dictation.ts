@@ -1,7 +1,8 @@
 import { customDictationLevel, parseCustomWordList } from '../core/content/levels';
 import { findWordByText } from '../core/content/words';
-import { buildShareUrl, encodeDictationShare } from '../core/share';
+import { encodeDictationShare } from '../core/share';
 import { track } from './analytics';
+import { createShortShareLink } from './cloud-sync';
 import { ctx } from './context';
 import { copyText, isDialogOpen } from './ui/dialog';
 
@@ -114,7 +115,9 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
       words: parsed,
       blanks: blankMode === 'half' ? 0.45 : undefined,
     });
-    const url = buildShareUrl('dict', token);
+    preview.style.color = '#7a5a40';
+    preview.textContent = '正在生成全班听写短链……';
+    const url = await createShortShareLink('dict', token);
     const ok = await copyText(url);
     preview.style.color = ok ? '#2fa866' : '#c0392b';
     preview.textContent = ok

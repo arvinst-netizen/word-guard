@@ -24,8 +24,17 @@ function sendJson(res, status, obj) {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Cache-Control': 'no-store',
   });
   res.end(body);
+}
+
+function sendHtml(res, status, html) {
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(html);
 }
 
 async function readBody(req) {
@@ -45,6 +54,237 @@ async function atomicWrite(filePath, content) {
   await fs.rename(tmp, filePath);
 }
 
+function checkAdminAuth(req, url) {
+  if (!ADMIN_TOKEN) return false;
+  const header = String(req.headers.authorization || '');
+  const bearer = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const query = url.searchParams.get('token') || '';
+  return bearer === ADMIN_TOKEN || query === ADMIN_TOKEN;
+}
+
+async function buildDashboardData() {
+  const syncFiles = (await fs.readdir(SYNC_DIR)).filter((f) => f.endsWith('.json'));
+  const shareFiles = (await fs.readdir(SHARE_DIR)).filter((f) => f.endsWith('.json'));
+
+  // Aggregate anonymous weak words across synced profiles
+  const wordMisses = new Map();
+  for (const f of syncFiles.slice(0, 200)) {
+    try {
+      const rec = JSON.parse(await fs.readFile(path.join(SYNC_DIR, f), 'utf8'));
+      const words = rec?.data?.words || {};
+      for (const [wid, st] of Object.entries(words)) {
+        const miss = (st?.recognize?.missed || 0) + (st?.spell?.missed || 0);
+        if (miss > 0) wordMisses.set(wid, (wordMisses.get(wid) || 0) + miss);
+      }
+    } catch {
+      // ignore corrupt file
+    }
+  }
+  const topWeakWords = [...wordMisses.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([word, missed]) => ({ word, missed }));
+
+  let totalEvents = 0;
+  const byEvent = new Map();
+  const allUsers = new Set();
+  const retainedUsers = new Set();
+  const users7d = new Set();
+  const now = Date.now();
+  const dayMs = 86_400_000;
+  const dayKey = (ts) => new Date(ts + 8 * 3600_000).toISOString().slice(0, 10);
+
+  const dailyMap = new Map();
+  for (let i = 13; i >= 0; i--) {
+    dailyMap.set(dayKey(now - i * dayMs), { users: new Set(), sessions: 0, wins: 0 });
+  }
+  const levelMap = new Map();
+
+  try {
+    const text = await fs.readFile(TELEMETRY_FILE, 'utf8');
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      let ev;
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      totalEvents++;
+      const name = String(ev.event || 'unknown');
+      byEvent.set(name, (byEvent.get(name) || 0) + 1);
+      const props = ev.properties || {};
+      const uid = String(props.distinct_id || '');
+      const ts = Number(ev.ts) || Date.parse(ev.timestamp || '') || now;
+      const dk = dayKey(ts);
+
+      if (uid) {
+        allUsers.add(uid);
+        if (Number(props.day_n) >= 1) retainedUsers.add(uid);
+        if (now - ts <= 7 * dayMs) users7d.add(uid);
+      }
+
+      const dBucket = dailyMap.get(dk);
+      if (dBucket) {
+        if (uid) dBucket.users.add(uid);
+        if (name === 'level_end') {
+          dBucket.sessions++;
+          if (props.result === 'win') dBucket.wins++;
+        }
+      }
+
+      if (name === 'level_end' && props.level) {
+        const lid = String(props.level);
+        const cur = levelMap.get(lid) || { level: lid, plays: 0, fails: 0 };
+        cur.plays++;
+        if (props.result !== 'win') cur.fails++;
+        levelMap.set(lid, cur);
+      }
+    }
+  } catch {
+    // telemetry file not created yet
+  }
+
+  const daily = [...dailyMap.entries()].map(([date, d]) => ({
+    date,
+    users: d.users.size,
+    sessions: d.sessions,
+    winRate: d.sessions ? Math.round((d.wins / d.sessions) * 100) : null,
+  }));
+
+  const hardLevels = [...levelMap.values()]
+    .filter((l) => l.fails > 0)
+    .sort((a, b) => b.fails - a.fails || b.plays - a.plays)
+    .slice(0, 10)
+    .map((l) => ({ ...l, failRate: Math.round((l.fails / l.plays) * 100) }));
+
+  const topEvents = [...byEvent.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 14)
+    .map(([event, count]) => ({ event, count }));
+
+  return {
+    ok: true,
+    version: '4.1',
+    syncedProfiles: syncFiles.length,
+    shareLinks: shareFiles.length,
+    totalEvents,
+    uniqueUsersTotal: allUsers.size,
+    uniqueUsers7d: users7d.size,
+    retentionRatePct: allUsers.size ? Math.round((retainedUsers.size / allUsers.size) * 100) : 0,
+    daily,
+    hardLevels,
+    topEvents,
+    topWeakWords,
+  };
+}
+
+const ADMIN_HTML = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>单词守卫 4.1 · 运营数据看板</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: #f8f4ec; color: #3a2618; }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { margin: 0 0 6px; font-size: 24px; }
+  .sub { color: #7a5a40; font-size: 14px; margin-bottom: 18px; }
+  .login { background: #fff9ec; border: 3px solid #4a3426; border-radius: 16px; padding: 20px; max-width: 420px; margin: 48px auto; display: flex; flex-direction: column; gap: 12px; }
+  input { font-size: 16px; padding: 10px; border: 2px solid #c9b99c; border-radius: 10px; }
+  button { font-size: 16px; font-weight: 700; padding: 10px 16px; border-radius: 10px; border: 3px solid #4a3426; background: #f08a3c; color: #fff; cursor: pointer; }
+  button.sec { background: #fff; color: #4a3426; font-size: 14px; padding: 6px 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: #fff; border: 2px solid #dfd3bd; border-radius: 14px; padding: 14px; }
+  .card .k { font-size: 13px; color: #7a5a40; }
+  .card .v { font-size: 28px; font-weight: 800; margin-top: 4px; color: #4a3426; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee5d5; }
+  th { color: #7a5a40; font-weight: 600; }
+  .bar { height: 8px; border-radius: 4px; background: #f08a3c; display: inline-block; vertical-align: middle; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .err { color: #c0392b; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="loginBox" class="login" style="display:none;">
+    <h2 style="margin:0;">🛡️ 单词守卫 · 运营数据看板</h2>
+    <div style="font-size:13px;color:#7a5a40;">请输入 Oracle 实例上的 ADMIN_TOKEN（存储在 <code>/etc/word-guard-api.env</code>）</div>
+    <input id="tok" type="password" placeholder="ADMIN_TOKEN" />
+    <div id="err" class="err"></div>
+    <button id="go">进入看板</button>
+  </div>
+  <div id="app" style="display:none;">
+    <div class="topbar">
+      <div>
+        <h1>🛡️ 单词守卫 4.1 · 自有运营数据看板</h1>
+        <div class="sub" id="meta">加载中……</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="sec" id="refresh">刷新数据</button>
+        <button class="sec" id="logout">退出登录</button>
+      </div>
+    </div>
+    <div class="grid" id="kpis"></div>
+    <div class="two">
+      <div class="card"><b>近 14 天活跃与对局</b><table id="daily"></table></div>
+      <div class="card"><b>卡关 Top 10（按失败次数）</b><table id="hard"></table></div>
+      <div class="card"><b>全网常错词 Top 20（云同步聚合）</b><table id="weak"></table></div>
+      <div class="card"><b>玩法与事件分布</b><table id="events"></table></div>
+    </div>
+  </div>
+</div>
+<script>
+const KEY = 'wg_admin_token';
+const $ = (id) => document.getElementById(id);
+async function load() {
+  const token = sessionStorage.getItem(KEY) || '';
+  if (!token) { $('loginBox').style.display = 'flex'; $('app').style.display = 'none'; return; }
+  const res = await fetch('/api/dashboard', { headers: { Authorization: 'Bearer ' + token } });
+  if (res.status === 401) {
+    sessionStorage.removeItem(KEY);
+    $('loginBox').style.display = 'flex';
+    $('app').style.display = 'none';
+    $('err').textContent = '口令不正确，请重新输入';
+    return;
+  }
+  const d = await res.json();
+  $('loginBox').style.display = 'none';
+  $('app').style.display = 'block';
+  $('meta').textContent = '版本 v' + d.version + ' · 更新时间 ' + new Date().toLocaleString();
+  $('kpis').innerHTML = [
+    ['近 7 天活跃设备', d.uniqueUsers7d],
+    ['累计独立设备', d.uniqueUsersTotal],
+    ['跨日留存率', d.retentionRatePct + '%'],
+    ['云同步档案', d.syncedProfiles],
+    ['分享短链数', d.shareLinks],
+    ['累计上报事件', d.totalEvents],
+  ].map(([k, v]) => '<div class="card"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('');
+
+  $('daily').innerHTML = '<tr><th>日期</th><th>设备</th><th>局数</th><th>过关率</th></tr>' +
+    d.daily.slice().reverse().map((r) => '<tr><td>' + r.date + '</td><td>' + r.users + '</td><td>' + r.sessions + '</td><td>' + (r.winRate === null ? '-' : r.winRate + '%') + '</td></tr>').join('');
+
+  $('hard').innerHTML = '<tr><th>关卡</th><th>玩/败</th><th>失败率</th></tr>' +
+    (d.hardLevels.length ? d.hardLevels.map((r) => '<tr><td>' + r.level + '</td><td>' + r.plays + '/' + r.fails + '</td><td>' + r.failRate + '%</td></tr>').join('') : '<tr><td colspan="3">暂无失败记录</td></tr>');
+
+  $('weak').innerHTML = '<tr><th>单词</th><th>累计错次</th></tr>' +
+    (d.topWeakWords.length ? d.topWeakWords.map((r) => '<tr><td><b>' + r.word + '</b></td><td>' + r.missed + '</td></tr>').join('') : '<tr><td colspan="2">暂无云同步错词数据</td></tr>');
+
+  const maxEv = Math.max(1, ...d.topEvents.map((e) => e.count));
+  $('events').innerHTML = '<tr><th>事件</th><th>次数</th></tr>' +
+    (d.topEvents.length ? d.topEvents.map((r) => '<tr><td>' + r.event + '</td><td><span class="bar" style="width:' + Math.max(8, Math.round((r.count / maxEv) * 90)) + 'px"></span> ' + r.count + '</td></tr>').join('') : '<tr><td colspan="2">暂无上报事件</td></tr>');
+}
+$('go').onclick = () => { const v = $('tok').value.trim(); if (!v) return; sessionStorage.setItem(KEY, v); $('err').textContent = ''; load(); };
+$('tok').onkeydown = (e) => { if (e.key === 'Enter') $('go').click(); };
+$('refresh').onclick = () => load();
+$('logout').onclick = () => { sessionStorage.removeItem(KEY); load(); };
+load();
+</script>
+</body>
+</html>`;
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
@@ -61,7 +301,11 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (p === '/api/health' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, version: '4.0', uptimeSec: Math.round(process.uptime()) });
+      return sendJson(res, 200, { ok: true, version: '4.1', uptimeSec: Math.round(process.uptime()) });
+    }
+
+    if (p === '/api/admin' && req.method === 'GET') {
+      return sendHtml(res, 200, ADMIN_HTML);
     }
 
     // Cloud Sync: GET / PUT /api/sync/:code
@@ -132,33 +376,12 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, accepted: events.length });
     }
 
-    // Simple Admin Dashboard: GET /api/dashboard?token=...
+    // Admin Analytics JSON: GET /api/dashboard
     if (p === '/api/dashboard' && req.method === 'GET') {
-      const token = url.searchParams.get('token') || '';
-      if (!ADMIN_TOKEN || token !== ADMIN_TOKEN) {
+      if (!checkAdminAuth(req, url)) {
         return sendJson(res, 401, { ok: false, error: 'UNAUTHORIZED' });
       }
-      const syncFiles = await fs.readdir(SYNC_DIR);
-      let eventCount = 0;
-      const byEvent = {};
-      try {
-        const text = await fs.readFile(TELEMETRY_FILE, 'utf8');
-        for (const line of text.split('\n')) {
-          if (!line.trim()) continue;
-          eventCount++;
-          const ev = JSON.parse(line);
-          const name = String(ev.event || 'unknown');
-          byEvent[name] = (byEvent[name] || 0) + 1;
-        }
-      } catch {
-        // no telemetry yet
-      }
-      return sendJson(res, 200, {
-        ok: true,
-        syncedProfiles: syncFiles.filter((f) => f.endsWith('.json')).length,
-        totalEvents: eventCount,
-        byEvent,
-      });
+      return sendJson(res, 200, await buildDashboardData());
     }
 
     return sendJson(res, 404, { ok: false, error: 'NOT_FOUND' });
@@ -169,5 +392,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[word-guard-api] listening on :${PORT}, dataDir=${DATA_DIR}`);
+  console.log(`[word-guard-api] v4.1 listening on :${PORT}, dataDir=${DATA_DIR}`);
 });

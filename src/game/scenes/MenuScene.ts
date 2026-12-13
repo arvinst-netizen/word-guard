@@ -27,7 +27,7 @@ import {
 } from '../../core/rewards';
 import { clearLocationShare, parseLocationShare, type SharedDictationPayload, type SharedGhostPayload } from '../../core/share';
 import { APP_VERSION, track } from '../analytics';
-import { openCloudSyncDialog, readCloudSyncConfig } from '../cloud-sync';
+import { openCloudSyncDialog, readCloudSyncConfig, resolveShortShare } from '../cloud-sync';
 import { ctx } from '../context';
 import { openCustomDictationDialog } from '../custom-dictation';
 import { openFeedbackDialog } from '../feedback';
@@ -151,7 +151,17 @@ export class MenuScene extends Phaser.Scene {
     if (incoming) {
       this.time.delayedCall(120, () => {
         if (incoming.kind === 'dict') this.showIncomingDictation(incoming.payload);
-        else this.showIncomingGhost(incoming.payload);
+        else if (incoming.kind === 'ghost') this.showIncomingGhost(incoming.payload);
+        else {
+          void resolveShortShare(incoming.id).then((resolved) => {
+            if (!this.scene.isActive() || !resolved) {
+              clearLocationShare();
+              return;
+            }
+            if (resolved.kind === 'dict') this.showIncomingDictation(resolved.payload);
+            else this.showIncomingGhost(resolved.payload);
+          });
+        }
       });
     }
 

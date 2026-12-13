@@ -1,7 +1,16 @@
 import { parseLearnerData, type LearnerData } from '../core/learning/engine';
+import { mergeLearnerData } from '../core/learning/merge';
+import {
+  buildShareUrl,
+  decodeDictationShare,
+  decodeGhostShare,
+  type SharedDictationPayload,
+  type SharedGhostPayload,
+} from '../core/share';
 import { ctx } from './context';
 import { copyText, isDialogOpen } from './ui/dialog';
 
+const DEFAULT_API_BASE = 'https://playwordguard.com';
 const SYNC_CFG_KEY = 'word-guard:cloud-sync-v1';
 
 export interface CloudSyncConfig {
@@ -102,16 +111,88 @@ export async function pullCloudData(
   }
 }
 
-/** Optional: forward analytics events to Oracle self-hosted tracker if configured. */
+/** Forward anonymized analytics events to self-hosted Oracle tracker (respects opt-out in analytics.ts). */
 export function sendOracleTelemetry(events: unknown[]): void {
-  const cfg = readCloudSyncConfig();
-  if (!cfg || !events.length) return;
-  fetch(`${cfg.apiBase}/api/track`, {
+  if (!events.length) return;
+  const base = readCloudSyncConfig()?.apiBase ?? DEFAULT_API_BASE;
+  fetch(`${base}/api/track`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ events }),
     keepalive: true,
   }).catch(() => undefined);
+}
+
+/**
+ * Automatically pull and conflict-free merge cloud progress on app boot when cloud sync is configured.
+ * Returns true if local data was updated.
+ */
+export async function autoSyncOnBoot(): Promise<boolean> {
+  const cfg = readCloudSyncConfig();
+  if (!cfg) return false;
+  const c = ctx();
+  const res = await pullCloudData(cfg, c.activeProfile.id);
+  if (!res.ok || !res.data) return false;
+  const before = c.engine.serialize();
+  const merged = mergeLearnerData(c.engine.data, res.data);
+  c.engine.data = merged;
+  const after = c.engine.serialize();
+  if (after !== before) {
+    await c.save();
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Create a clean short link (#s=K8P3) via Oracle /api/share, falling back seamlessly to #dict= / #ghost=.
+ */
+export async function createShortShareLink(kind: 'dict' | 'ghost', token: string): Promise<string> {
+  const base = readCloudSyncConfig()?.apiBase ?? DEFAULT_API_BASE;
+  try {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 3500);
+    const res = await fetch(`${base}/api/share`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, token }),
+      signal: ctrl.signal,
+    });
+    window.clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as { ok?: boolean; id?: string };
+      if (json.ok && json.id) return buildShareUrl('s', json.id);
+    }
+  } catch {
+    // offline or API unreachable -> fall back cleanly to zero-backend hash link
+  }
+  return buildShareUrl(kind, token);
+}
+
+/** Resolve a #s=<id> short share link via Oracle /api/share/:id. */
+export async function resolveShortShare(
+  id: string,
+): Promise<{ kind: 'dict'; payload: SharedDictationPayload } | { kind: 'ghost'; payload: SharedGhostPayload } | null> {
+  const base = readCloudSyncConfig()?.apiBase ?? DEFAULT_API_BASE;
+  try {
+    const res = await fetch(`${base}/api/share/${encodeURIComponent(id)}`);
+    if (!res.ok) return null;
+    const json = (await res.json()) as { payload?: { kind?: string; token?: string } };
+    const kind = json.payload?.kind;
+    const token = json.payload?.token;
+    if (typeof token !== 'string') return null;
+    if (kind === 'dict') {
+      const payload = decodeDictationShare(token);
+      return payload ? { kind: 'dict', payload } : null;
+    }
+    if (kind === 'ghost') {
+      const payload = decodeGhostShare(token);
+      return payload ? { kind: 'ghost', payload } : null;
+    }
+  } catch {
+    // ignore network error
+  }
+  return null;
 }
 
 let modalOpen = false;
@@ -238,12 +319,12 @@ export function openCloudSyncDialog(onRestored: () => void): void {
     const cfg = readForm();
     if (!cfg) return;
     status.style.color = '#7a5a40';
-    status.textContent = '正在从云端拉取……';
+    status.textContent = '正在从云端拉取并智能合并……';
     const r = await pullCloudData(cfg, ctx().activeProfile.id);
     status.style.color = r.ok ? '#2fa866' : '#c0392b';
     status.textContent = r.message;
     if (r.ok && r.data) {
-      ctx().engine.data = r.data;
+      ctx().engine.data = mergeLearnerData(ctx().engine.data, r.data);
       await ctx().save();
       close();
       onRestored();

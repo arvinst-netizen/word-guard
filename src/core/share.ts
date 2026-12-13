@@ -121,7 +121,7 @@ export function ghostScoreAt(ghost: SharedGhostPayload, elapsedSec: number): num
   return Math.round(prev + (next - prev) * frac);
 }
 
-export function buildShareUrl(kind: 'dict' | 'ghost', token: string): string {
+export function buildShareUrl(kind: 'dict' | 'ghost' | 's', token: string): string {
   const base =
     typeof window !== 'undefined'
       ? `${window.location.origin}${window.location.pathname}`
@@ -132,10 +132,15 @@ export function buildShareUrl(kind: 'dict' | 'ghost', token: string): string {
 export function parseLocationShare():
   | { kind: 'dict'; payload: SharedDictationPayload }
   | { kind: 'ghost'; payload: SharedGhostPayload }
+  | { kind: 'short'; id: string }
   | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash.replace(/^#/, '');
   if (!hash) return null;
+  if (hash.startsWith('s=')) {
+    const id = hash.slice(2).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16);
+    return id.length >= 4 ? { kind: 'short', id } : null;
+  }
   if (hash.startsWith('dict=')) {
     const payload = decodeDictationShare(hash.slice(5));
     return payload ? { kind: 'dict', payload } : null;
@@ -149,7 +154,11 @@ export function parseLocationShare():
 
 export function clearLocationShare(): void {
   if (typeof window === 'undefined') return;
-  if (window.location.hash.startsWith('#dict=') || window.location.hash.startsWith('#ghost=')) {
+  if (
+    window.location.hash.startsWith('#dict=') ||
+    window.location.hash.startsWith('#ghost=') ||
+    window.location.hash.startsWith('#s=')
+  ) {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
 }

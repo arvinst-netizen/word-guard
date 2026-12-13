@@ -16,6 +16,7 @@ import {
   reviewCandidateCount,
 } from '../src/core/progress';
 import { LearningEngine, emptyLearnerData, parseLearnerData } from '../src/core/learning/engine';
+import { mergeLearnerData } from '../src/core/learning/merge';
 import { defenseTowers, petPerk, petState, streakInfo, syncStreakFreeze, unlockedPetOutfits } from '../src/core/rewards';
 import {
   decodeDictationShare,
@@ -592,5 +593,58 @@ describe('单词守卫 4.0：轻肉鸽远征、金卡工事、词组/拼读、�
     expect(ghostScoreAt(gBack, 0)).toBe(0);
     expect(ghostScoreAt(gBack, 90)).toBe(1200);
     expect(ghostScoreAt(gBack, 15)).toBe(175);
+  });
+
+  it('v4.1 多端云同步无损合并：保留双端新学单词、最高星级、去重对局与护签盾', () => {
+    const a = new LearningEngine(emptyLearnerData(NOW));
+    const b = new LearningEngine(emptyLearnerData(NOW + 1000));
+    a.record('apple', 'recognize', 'perfect', NOW, 1.5);
+    a.saveLevel('yle-starters-u1-1', 2, 400);
+    a.addXp(300);
+    a.data.frozenDays = ['2026-12-10'];
+    a.logSession({
+      at: NOW + 100,
+      level: 'yle-starters-u1-1',
+      result: 'win',
+      stars: 2,
+      secs: 40,
+      answers: 8,
+      perfect: 7,
+      missed: 0,
+      wrong: 1,
+      reactMs: 2000,
+      combo: 4,
+      score: 400,
+    });
+
+    b.record('banana', 'spell', 'perfect', NOW + 500, 2.0);
+    b.saveLevel('yle-starters-u1-1', 3, 620);
+    b.saveLevel('yle-starters-u1-2', 3, 500);
+    b.addXp(550);
+    b.data.frozenDays = ['2026-12-11'];
+    b.logSession({
+      at: NOW + 500,
+      level: 'yle-starters-u1-2',
+      result: 'win',
+      stars: 3,
+      secs: 35,
+      answers: 8,
+      perfect: 8,
+      missed: 0,
+      wrong: 0,
+      reactMs: 1800,
+      combo: 8,
+      score: 500,
+    });
+
+    const merged = mergeLearnerData(a.data, b.data);
+    expect(merged.words.apple?.recognize?.box).toBe(1);
+    expect(merged.words.banana?.spell?.box).toBe(1);
+    expect(merged.levels['yle-starters-u1-1'].stars).toBe(3);
+    expect(merged.levels['yle-starters-u1-1'].best).toBe(620);
+    expect(merged.levels['yle-starters-u1-2'].stars).toBe(3);
+    expect(merged.xp).toBe(550);
+    expect(merged.sessions?.length).toBe(2);
+    expect(merged.frozenDays).toEqual(['2026-12-10', '2026-12-11']);
   });
 });

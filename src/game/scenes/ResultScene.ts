@@ -5,7 +5,7 @@ import { getLevel, nextLevel, type LevelDef } from '../../core/content/levels';
 import { wordFamily } from '../../core/content/word-families';
 import { speakTexts, wordById } from '../../core/content/words';
 import { CHALLENGE_LEVEL_ID, isLevelUnlocked } from '../../core/progress';
-import { buildShareUrl, encodeGhostShare, type SharedGhostPayload } from '../../core/share';
+import { encodeGhostShare, type SharedGhostPayload } from '../../core/share';
 import {
   CASTLE_NAMES,
   castleTier,
@@ -19,6 +19,7 @@ import {
   rankForXp,
 } from '../../core/rewards';
 import { track } from '../analytics';
+import { createShortShareLink } from '../cloud-sync';
 import { ctx } from '../context';
 import { openDictationReportModal } from '../report';
 import { openPetNameDialog } from '../pet-name';
@@ -255,7 +256,7 @@ export class ResultScene extends Phaser.Scene {
             seed: d.seed!,
             checkpoints: d.checkpoints ?? [],
           });
-          const url = buildShareUrl('ghost', token);
+          const url = await createShortShareLink('ghost', token);
           const ok = await copyText(url);
           const pop = this.add
             .text(W / 2, btnY - 96, ok ? '✅ 影子挑战链接已复制！发给好友来破你的纪录' : '复制失败，请稍后重试', textStyle(20, PALETTE.white, undefined, { backgroundColor: '#2fa866ee', padding: { x: 14, y: 6 } }))

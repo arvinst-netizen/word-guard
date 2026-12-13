@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { applyArtIndex } from './core/content/art';
 import { clearPicturesWhere } from './core/content/words';
 import { trackAppOpen } from './game/analytics';
+import { autoSyncOnBoot } from './game/cloud-sync';
 import { ctx, initContext } from './game/context';
 import { makeEmojiUnsupportedChecker } from './game/emoji';
 import { FONT_CSS, UI_GLYPHS } from './game/fonts';
@@ -56,6 +57,7 @@ function registerServiceWorker(): void {
 async function boot(): Promise<void> {
   const platform = createWebPlatform();
   await Promise.all([initContext(platform), loadFonts()]);
+  void autoSyncOnBoot();
   await Promise.all([preloadIcons(), loadArtManifest(applyArtIndex), preloadUiArt()]);
 
   trackAppOpen({
