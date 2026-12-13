@@ -3,26 +3,26 @@
  "message": "boarding card@ket：Vertex AI 返回 429：{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Resource exhausted. Please try again later. Please refer to https://cloud.google.com/vertex-ai/generative-ai/docs/error-code-429 for more details.\",\n    \"status\": \"RESOURCE_EXHAUSTED\"\n  }\n}\n",
  "planned": 3832,
  "words": 3832,
- "drawn": 4015,
+ "drawn": 4049,
  "jobs": 4370,
- "covered": 4194,
+ "covered": 4228,
  "pairs": 4662,
- "flagged": 73,
- "failed": 4,
- "this_round": 33,
+ "flagged": 77,
+ "failed": 6,
+ "this_round": 34,
  "complete": false,
  "mode": "full",
- "spend": 234.8,
+ "spend": 236.84,
  "budget": 280.0,
  "spend_by": {
   "plan": 7.6558,
-  "draw": 199.4705,
-  "check": 27.6703
+  "draw": 201.23,
+  "check": 27.9562
  },
  "image_model": [
   "gemini-nano-banana-2.1",
   "1K"
  ],
  "text_model": "gemini-3.5-flash",
- "at": "2026-12-13 17:09:05 UTC"
+ "at": "2026-12-13 17:55:49 UTC"
 }

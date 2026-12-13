@@ -71,5 +71,9 @@
 "everything@pet": "The image is more likely to be guessed as 'toys', 'treasure', or 'chest' rather than the abstract concept 'everything'.",
 "surface@pet": "The image is more likely to be guessed as 'wipe', 'clean', 'dusty', or 'table' rather than 'surface'.",
 "so@pet": "The image contains text ('SO!') and the abstract concept is difficult for children to understand from this illustration.",
-"too@pet": "The image depicts 'too' in the sense of 'excessively' (太), which does not match the target Chinese meaning 'also' (也/还/又)."
+"too@pet": "The image depicts 'too' in the sense of 'excessively' (太), which does not match the target Chinese meaning 'also' (也/还/又).",
+"firstly@ket": "The image contains numbers (1, 2, 3) representing the steps, which violates the no-text rule.",
+"millilitre@ket": "The image contains the letters 'ml'.",
+"paradise@ket": "The image is too easily confused with 'island', 'beach', or 'rainbow' rather than the abstract concept of 'paradise'.",
+"be known as@ket": "The grammatical phrase 'be known as' is too abstract to be guessed from this image; children will likely guess 'boot', 'Italy', or 'look like'."
 }
