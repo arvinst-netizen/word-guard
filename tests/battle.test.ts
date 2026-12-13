@@ -647,4 +647,24 @@ describe('单词守卫 4.0：轻肉鸽远征、金卡工事、词组/拼读、�
     expect(merged.sessions?.length).toBe(2);
     expect(merged.frozenDays).toEqual(['2026-12-10', '2026-12-11']);
   });
+
+  it('上海初中 6A–9B 全部 8 册分年级课程与中考总复习并存且词条有效', () => {
+    const shIds = ['sh-6a', 'sh-6b', 'sh-7a', 'sh-7b', 'sh-8a', 'sh-8b', 'sh-9a', 'sh-9b', 'sh-zhongkao'];
+    let totalRefs = 0;
+    for (const id of shIds) {
+      const course = getCourse(id);
+      expect(course.route).toBe('shanghai');
+      expect(course.units.length).toBeGreaterThanOrEqual(15);
+      expect(course.stages.length).toBe(5);
+      for (const u of course.units) {
+        expect(u.words.length).toBeGreaterThan(0);
+        for (const wid of u.words) {
+          const w = wordById(wid);
+          expect(w.zh.length).toBeGreaterThan(0);
+        }
+        if (id !== 'sh-zhongkao') totalRefs += u.words.length;
+      }
+    }
+    expect(totalRefs).toBeGreaterThan(1500);
+  });
 });

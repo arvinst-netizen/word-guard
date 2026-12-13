@@ -3,6 +3,7 @@ import { COURSE_WORDS, WORD_FIRST_COURSE, type WordTuple } from './courses';
 import { KET_WORDS } from './ket';
 import { KET_SENTENCES } from './ket-sentences';
 import { PET_SENTENCES, PET_WORDS } from './pet';
+import { SH_MIDDLE_WORD_FIRST_COURSE, SH_MIDDLE_WORDS } from './shanghai-middle';
 import { ZHONGKAO_SENTENCES, ZHONGKAO_WORDS } from './zhongkao';
 import type { ArtStage } from './art';
 
@@ -77,7 +78,23 @@ const zhongkaoWords: Word[] = ZHONGKAO_WORDS.filter(
   sentence: ZHONGKAO_SENTENCES[tuple[0]],
 }));
 
-export const WORDS: Word[] = [...courseWords, ...ketWords, ...petWords, ...zhongkaoWords];
+const zhongkaoWordSet = new Set(ZHONGKAO_WORDS.map(([en]) => en));
+
+const shMiddleWords: Word[] = SH_MIDDLE_WORDS.filter(
+  ([en]) =>
+    !courseWordSet.has(en) &&
+    !ketWordSet.has(en) &&
+    !petWordSet.has(en) &&
+    !zhongkaoWordSet.has(en),
+).map((tuple) => makeWord(SH_MIDDLE_WORD_FIRST_COURSE[tuple[0]] ?? 'sh-6a')(tuple));
+
+export const WORDS: Word[] = [
+  ...courseWords,
+  ...ketWords,
+  ...petWords,
+  ...zhongkaoWords,
+  ...shMiddleWords,
+];
 
 for (const word of WORDS) {
   if (!word.sentence && KET_SENTENCES[word.id]) {

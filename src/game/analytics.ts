@@ -7,7 +7,7 @@ const OPT_OUT_KEY = 'word-guard:stats-off';
 const QUEUE_KEY = 'word-guard:stats-queue';
 const FIRST_DAY_KEY = 'word-guard:first-day';
 declare const __BUILD_ID__: string | undefined;
-export const APP_VERSION = '4.1';
+export const APP_VERSION = '4.2';
 export const BUILD_ID = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
 
 function readLS(key: string): string | null {

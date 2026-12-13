@@ -1,6 +1,7 @@
-import { COURSES_DATA, type CourseUnitDef } from './courses';
+import { COURSES_DATA, type CourseDef, type CourseUnitDef } from './courses';
 import { KET_UNITS } from './ket';
 import { PET_UNITS } from './pet';
+import { SH_MIDDLE_COURSES } from './shanghai-middle';
 import { ZHONGKAO_UNITS } from './zhongkao';
 import { registerCustomWord, wordById } from './words';
 
@@ -226,14 +227,22 @@ const CLOZE_STAGES: StageTemplate[] = UPPER_STAGES.map((s) =>
 );
 
 const MIN_SPELLABLE = 4;
-const CN_GRADES = ['一', '二', '三', '四', '五'];
+const CN_GRADES = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const ALL_COURSE_DEFS: readonly CourseDef[] = [...COURSES_DATA, ...SH_MIDDLE_COURSES];
 
 function buildCourseFromDef(id: string): CourseInfo {
-  const def = COURSES_DATA.find((c) => c.id === id);
+  const def = ALL_COURSE_DEFS.find((c) => c.id === id);
   if (!def) throw new Error(`未知课程定义：${id}`);
   if (id.startsWith('sh-')) {
     const grade = Number(id[3]);
-    const stages = grade <= 2 ? STARTER_STAGES : grade <= 4 ? MOVER_STAGES : UPPER_STAGES;
+    const stages =
+      grade <= 2
+        ? STARTER_STAGES
+        : grade <= 4
+          ? MOVER_STAGES
+          : grade <= 5
+            ? UPPER_STAGES
+            : CLOZE_STAGES;
     return {
       ...def,
       short: `${CN_GRADES[grade - 1]}年级${id[4] === 'a' ? '上' : '下'}`,
@@ -289,6 +298,7 @@ export const COURSES: CourseInfo[] = [
   KET_COURSE,
   PET_COURSE,
   ...COURSES_DATA.filter((c) => c.route === 'shanghai').map((c) => buildCourseFromDef(c.id)),
+  ...SH_MIDDLE_COURSES.map((c) => buildCourseFromDef(c.id)),
   SH_ZHONGKAO_COURSE,
 ];
 

@@ -232,24 +232,45 @@ export class LevelsScene extends Phaser.Scene {
     );
   }
 
-  private showPicker(route: RouteId): void {
+  private showPicker(route: RouteId, shTab?: 'primary' | 'middle'): void {
     if (this.overlay) return;
     const W = viewW(this);
     const H = viewH(this);
     const portrait = isPortrait(this);
-    const courses = coursesForRoute(route);
+    const allCourses = coursesForRoute(route);
     const chapters = chaptersForRoute(route);
+
+    // Determine initial Shanghai tab (小学 1-5年级 vs 初中 6-9年级·中考) based on current chapter
+    let activeTab: 'primary' | 'middle' = shTab ?? 'primary';
+    if (route === 'shanghai' && !shTab) {
+      const curIdx = (this.registry.get(CHAPTER_KEY(route)) as number | undefined) ?? 0;
+      const curCourse = chapters[curIdx]?.course ?? '';
+      if (curCourse === 'sh-zhongkao' || /^sh-[6-9][ab]$/.test(curCourse)) {
+        activeTab = 'middle';
+      }
+    }
+
+    const courses =
+      route === 'shanghai'
+        ? allCourses.filter((c) => {
+            const isMid = c.id === 'sh-zhongkao' || /^sh-[6-9][ab]$/.test(c.id);
+            return activeTab === 'middle' ? isMid : !isMid;
+          })
+        : allCourses;
+
     const layer = this.add.container(0, 0).setDepth(100);
     this.overlay = layer;
 
     const shade = this.add.rectangle(W / 2, H / 2, W, H, 0, 0.35).setInteractive();
     layer.add(shade);
 
+    const isSh = route === 'shanghai';
     const cols = route === 'cambridge' ? 1 : portrait ? 2 : 5;
     const bw = route === 'cambridge' ? 360 : portrait ? 260 : 200;
     const rows = Math.ceil(courses.length / cols);
+    const tabExtra = isSh ? 64 : 0;
     const pw = cols * bw + (cols - 1) * 18 + 60;
-    const ph = rows * 72 + (rows - 1) * 18 + 150;
+    const ph = rows * 72 + (rows - 1) * 18 + 150 + tabExtra;
     const g = this.add.graphics();
     drawBoard(g, W / 2 - pw / 2, H / 2 - ph / 2, pw, ph, 24);
     layer.add(g);
@@ -263,10 +284,58 @@ export class LevelsScene extends Phaser.Scene {
     };
     shade.on('pointerup', close);
 
+    if (isSh) {
+      const tabY = H / 2 - ph / 2 + 96;
+      const tabW = Math.min(230, (pw - 84) / 2);
+      const switchTab = (next: 'primary' | 'middle') => {
+        if (next === activeTab) return;
+        close();
+        this.showPicker(route, next);
+      };
+      layer.add(
+        makeButton(
+          this,
+          W / 2 - tabW / 2 - 10,
+          tabY,
+          tabW,
+          48,
+          '小学 1–5 年级',
+          () => switchTab('primary'),
+          {
+            fill: activeTab === 'primary' ? 0x55a858 : PALETTE.board,
+            textColor: activeTab === 'primary' ? 0xffffff : PALETTE.ink,
+            fontSize: 22,
+          },
+        ),
+      );
+      layer.add(
+        makeButton(
+          this,
+          W / 2 + tabW / 2 + 10,
+          tabY,
+          tabW,
+          48,
+          '初中 6–9 年级·中考',
+          () => switchTab('middle'),
+          {
+            fill: activeTab === 'middle' ? 0x4a8fd4 : PALETTE.board,
+            textColor: activeTab === 'middle' ? 0xffffff : PALETTE.ink,
+            fontSize: 22,
+          },
+        ),
+      );
+    }
+
+    const gridTop = H / 2 - ph / 2 + 84 + tabExtra;
     courses.forEach((c, i) => {
       const bx = W / 2 - pw / 2 + 30 + bw / 2 + (i % cols) * (bw + 18);
-      const by = H / 2 - ph / 2 + 84 + 36 + Math.floor(i / cols) * 90;
-      const label = route === 'cambridge' ? c.title : c.short + (c.edition === 'old' ? '（旧版）' : '');
+      const by = gridTop + 36 + Math.floor(i / cols) * 90;
+      const label =
+        route === 'cambridge'
+          ? c.title
+          : c.id === 'sh-zhongkao'
+            ? '上海中考总复习'
+            : c.short + (c.edition === 'old' ? '（旧版）' : '');
       layer.add(
         makeButton(
           this,
@@ -282,7 +351,7 @@ export class LevelsScene extends Phaser.Scene {
             );
             this.scene.restart({});
           },
-          { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 24 },
+          { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 22 },
         ),
       );
     });

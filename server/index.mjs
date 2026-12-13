@@ -165,7 +165,7 @@ async function buildDashboardData() {
 
   return {
     ok: true,
-    version: '4.1',
+    version: '4.2',
     syncedProfiles: syncFiles.length,
     shareLinks: shareFiles.length,
     totalEvents,
@@ -184,7 +184,7 @@ const ADMIN_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>单词守卫 4.1 · 运营数据看板</title>
+<title>单词守卫 4.2 · 运营数据看板</title>
 <style>
   body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: #f8f4ec; color: #3a2618; }
   .wrap { max-width: 1020px; margin: 0 auto; padding: 20px 16px 40px; }
@@ -219,7 +219,7 @@ const ADMIN_HTML = `<!doctype html>
   <div id="app" style="display:none;">
     <div class="topbar">
       <div>
-        <h1>🛡️ 单词守卫 4.1 · 自有运营数据看板</h1>
+        <h1>🛡️ 单词守卫 4.2 · 自有运营数据看板</h1>
         <div class="sub" id="meta">加载中……</div>
       </div>
       <div style="display:flex;gap:8px;">
@@ -301,7 +301,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (p === '/api/health' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, version: '4.1', uptimeSec: Math.round(process.uptime()) });
+      return sendJson(res, 200, { ok: true, version: '4.2', uptimeSec: Math.round(process.uptime()) });
     }
 
     if (p === '/api/admin' && req.method === 'GET') {
@@ -392,5 +392,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[word-guard-api] v4.1 listening on :${PORT}, dataDir=${DATA_DIR}`);
+  console.log(`[word-guard-api] v4.2 listening on :${PORT}, dataDir=${DATA_DIR}`);
 });
