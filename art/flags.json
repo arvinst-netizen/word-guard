@@ -69,5 +69,7 @@
 "just@pet": "The concept of 'just' is too abstract to be easily guessed from a glass being filled with water, which children might mistake for 'pour' or 'full'.",
 "per@pet": "Not every day on the calendar has an apple, which fails to clearly illustrate the concept of 'one apple per day'.",
 "everything@pet": "The image is more likely to be guessed as 'toys', 'treasure', or 'chest' rather than the abstract concept 'everything'.",
-"surface@pet": "The image is more likely to be guessed as 'wipe', 'clean', 'dusty', or 'table' rather than 'surface'."
+"surface@pet": "The image is more likely to be guessed as 'wipe', 'clean', 'dusty', or 'table' rather than 'surface'.",
+"so@pet": "The image contains text ('SO!') and the abstract concept is difficult for children to understand from this illustration.",
+"too@pet": "The image depicts 'too' in the sense of 'excessively' (太), which does not match the target Chinese meaning 'also' (也/还/又)."
 }

@@ -1,28 +1,28 @@
 {
  "result": "more",
- "message": "Pacific@pet：Vertex AI 返回 429：{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Resource exhausted. Please try again later. Please refer to https://cloud.google.com/vertex-ai/generative-ai/docs/error-code-429 for more details.\",\n    \"status\": \"RESOURCE_EXHAUSTED\"\n  }\n}\n",
+ "message": "should@pet：Vertex AI 返回 429：{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Resource exhausted. Please try again later. Please refer to https://cloud.google.com/vertex-ai/generative-ai/docs/error-code-429 for more details.\",\n    \"status\": \"RESOURCE_EXHAUSTED\"\n  }\n}\n",
  "planned": 3832,
  "words": 3832,
- "drawn": 3869,
+ "drawn": 3908,
  "jobs": 4370,
- "covered": 4048,
+ "covered": 4087,
  "pairs": 4662,
- "flagged": 71,
- "failed": 7,
- "this_round": 30,
+ "flagged": 73,
+ "failed": 6,
+ "this_round": 39,
  "complete": false,
  "mode": "full",
- "spend": 226.67,
+ "spend": 229.05,
  "budget": 280.0,
  "spend_by": {
   "plan": 7.6558,
-  "draw": 192.3932,
-  "check": 26.6243
+  "draw": 194.4266,
+  "check": 26.9643
  },
  "image_model": [
   "gemini-nano-banana-2.1",
   "1K"
  ],
  "text_model": "gemini-3.5-flash",
- "at": "2026-12-13 14:07:05 UTC"
+ "at": "2026-12-13 14:52:43 UTC"
 }
