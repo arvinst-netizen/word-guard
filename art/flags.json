@@ -62,5 +62,7 @@
 "vowel@pet": "The image contains the letters A, E, I, O, and U.",
 "full-time@pet": "The calendar has an unrealistic 4x3 grid instead of 7 days, and the abstract concept of 'full-time' is extremely difficult to guess from this illustration.",
 "pronunciation@pet": "The image contains letters (p, b) and phonetic symbols, which violates the no-letters rule.",
-"deal@pet": "The image shows a card game in progress rather than the specific action of dealing (distributing) cards."
+"deal@pet": "The image shows a card game in progress rather than the specific action of dealing (distributing) cards.",
+"ever@pet": "The image represents 'castle' or 'happy' rather than the abstract word 'ever', which is too difficult for children to guess from this scene.",
+"everyday@pet": "The image contains letters representing the days of the week (M, T, W, T, F, S, S)."
 }
