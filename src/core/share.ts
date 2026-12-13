@@ -125,7 +125,7 @@ export function buildShareUrl(kind: 'dict' | 'ghost', token: string): string {
   const base =
     typeof window !== 'undefined'
       ? `${window.location.origin}${window.location.pathname}`
-      : 'https://arvinst-netizen.github.io/word-guard/';
+      : 'https://playwordguard.com/';
   return `${base}#${kind}=${token}`;
 }
 

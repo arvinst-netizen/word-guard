@@ -2,7 +2,9 @@
 
 面向中国中小学孩子的英语单词塔防学习游戏 —— **把“背单词”直接做成游戏操作本身**，无广告、零内购、打开浏览器即可离线游玩（支持手机 / iPad / 电脑实体键盘，支持 PWA 添加到主屏幕）。
 
-👉 **在线试玩**：https://arvinst-netizen.github.io/word-guard/
+👉 **正式主站（推荐）**：https://playwordguard.com  
+👉 **备用镜像（GitHub Pages）**：https://arvinst-netizen.github.io/word-guard/  
+> 每次推送至 `main` 分支后，Oracle Cloud 源站实例（`word-guard-web`）会在 2 分钟内自动拉取构建并上线，同时 GitHub Pages 也会同步自动部署。
 
 ---
 

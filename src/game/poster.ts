@@ -150,7 +150,7 @@ export function openWeeklyPosterDialog(): void {
   c.fillText('剑桥全阶 · 上海沪教与中考 1771 词 · FSRS 科学复习', 64, 952);
   c.fillStyle = '#cbd5e1';
   c.font = '18px -apple-system, "PingFang SC", sans-serif';
-  c.fillText('https://arvinst-netizen.github.io/word-guard/', 64, 984);
+  c.fillText('https://playwordguard.com', 64, 984);
 
   const dataUrl = canvas.toDataURL('image/png');
 

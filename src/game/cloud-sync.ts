@@ -151,10 +151,10 @@ export function openCloudSyncDialog(onRestored: () => void): void {
   const inputCss =
     'width:100%;font-size:15px;border:2px solid #c9b99c;border-radius:10px;padding:9px;box-sizing:border-box;background:#fff;color:#4a3426;font-family:inherit;';
 
-  box.appendChild(el('div', 'font-size:14px;font-weight:700;', '云端服务地址（部署好 server/ 后填入）'));
+  box.appendChild(el('div', 'font-size:14px;font-weight:700;', '云端服务地址（已默认指向官方云端，也可填自建地址）'));
   const apiInput = el('input', inputCss);
-  apiInput.placeholder = '例如：https://wg.yourdomain.com';
-  apiInput.value = cur?.apiBase ?? '';
+  apiInput.placeholder = '例如：https://playwordguard.com';
+  apiInput.value = cur?.apiBase ?? 'https://playwordguard.com';
   box.appendChild(apiInput);
 
   box.appendChild(el('div', 'font-size:14px;font-weight:700;', '6 位家庭守护口令（多设备填同一个）'));
