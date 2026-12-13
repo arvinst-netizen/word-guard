@@ -77,5 +77,8 @@
 "paradise@ket": "The image is too easily confused with 'island', 'beach', or 'rainbow' rather than the abstract concept of 'paradise'.",
 "be known as@ket": "The grammatical phrase 'be known as' is too abstract to be guessed from this image; children will likely guess 'boot', 'Italy', or 'look like'.",
 "coloured@ket": "The word 'coloured' is too abstract to guess from this image (looks like 'friends'), and referring to people as 'coloured' is outdated and offensive in modern English.",
-"die of@pet": "The image is more likely to be guessed as 'cold', 'freeze', or 'dinosaur' rather than the verb phrase 'die of'."
+"die of@pet": "The image is more likely to be guessed as 'cold', 'freeze', or 'dinosaur' rather than the verb phrase 'die of'.",
+"fall asleep@pet": "The image contains the letters 'zzz' indicating sleep, which violates the no-letters rule.",
+"briefly@pet": "The boy's expression and sweat drop convey 'hurry', 'late', or 'anxious' rather than 'briefly'.",
+"in all@pet": "The image is too ambiguous; a child would likely guess 'apples', 'boy', or 'gather' rather than 'in all' (total)."
 }
