@@ -5,7 +5,7 @@ const SHELL_CACHE = 'word-guard-shell-v42';
 const MEDIA_CACHE = 'word-guard-media-v1';
 const KEEP_CACHES = new Set([SHELL_CACHE, MEDIA_CACHE]);
 const MAX_MEDIA = 600;
-const FRESH = ['index.html', 'audio/index.json', 'art/index.json', 'art/reject.json', 'art/ui/index.json', 'manifest.webmanifest'];
+const FRESH = ['index.html', 'guide.html', 'robots.txt', 'sitemap.xml', 'audio/index.json', 'art/index.json', 'art/reject.json', 'art/ui/index.json', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -64,6 +64,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   const path = url.pathname.slice(new URL(self.registration.scope).pathname.length);
+  if (path.startsWith('api/')) return;
   if (path === '' || FRESH.includes(path) || req.mode === 'navigate') e.respondWith(fresh(req));
   else e.respondWith(cached(req, path.startsWith('art/') || path.startsWith('audio/')));
 });
