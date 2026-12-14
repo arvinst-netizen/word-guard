@@ -88,5 +88,8 @@
 "short-term@pet": "The image is too abstract and looks like a maze puzzle, making it very difficult for a child to associate it with the concept of 'short-term'.",
 "occur@pet": "The image is much more likely to be guessed as 'spill', 'drop', 'wet', or 'water' rather than the abstract verb 'occur'.",
 "hydrogen@pet": "The molecule model looks like Mickey Mouse and does not clearly convey the concept of 'hydrogen' to a child.",
-"long-term@pet": "Too abstract; children will likely guess 'grow', 'plant', or 'tree' instead of 'long-term'."
+"long-term@pet": "Too abstract; children will likely guess 'grow', 'plant', or 'tree' instead of 'long-term'.",
+"Hollywood@pet": "The image contains text (the 'HOLLYWOOD' sign).",
+"work as@pet": "The blackboard on the right contains letters ('A B C').",
+"come along@pet": "The image contains letters 'C' and 'A+'."
 }
