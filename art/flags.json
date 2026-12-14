@@ -86,5 +86,7 @@
 "right away@pet": "The image contains 'z' letters above the alarm clock.",
 "common knowledge@pet": "The abstract concept of 'common knowledge' is extremely difficult to guess from this image; children are more likely to guess 'melt', 'ice', 'sun', or 'science'.",
 "short-term@pet": "The image is too abstract and looks like a maze puzzle, making it very difficult for a child to associate it with the concept of 'short-term'.",
-"occur@pet": "The image is much more likely to be guessed as 'spill', 'drop', 'wet', or 'water' rather than the abstract verb 'occur'."
+"occur@pet": "The image is much more likely to be guessed as 'spill', 'drop', 'wet', or 'water' rather than the abstract verb 'occur'.",
+"hydrogen@pet": "The molecule model looks like Mickey Mouse and does not clearly convey the concept of 'hydrogen' to a child.",
+"long-term@pet": "Too abstract; children will likely guess 'grow', 'plant', or 'tree' instead of 'long-term'."
 }
