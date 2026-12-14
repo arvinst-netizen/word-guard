@@ -1,28 +1,28 @@
 {
  "result": "more",
- "message": "landmark@pet：Vertex AI 返回 429：{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Resource exhausted. Please try again later. Please refer to https://cloud.google.com/vertex-ai/generative-ai/docs/error-code-429 for more details.\",\n    \"status\": \"RESOURCE_EXHAUSTED\"\n  }\n}\n",
+ "message": "kidnap@pet：没有返回图片（IMAGE_PROHIBITED_CONTENT）",
  "planned": 3832,
  "words": 3832,
- "drawn": 4350,
+ "drawn": 4385,
  "jobs": 4370,
- "covered": 4529,
+ "covered": 4564,
  "pairs": 4662,
- "flagged": 87,
+ "flagged": 88,
  "failed": 6,
- "this_round": 37,
+ "this_round": 35,
  "complete": false,
  "mode": "full",
- "spend": 252.76,
+ "spend": 254.73,
  "budget": 280.0,
  "spend_by": {
   "plan": 7.6558,
-  "draw": 215.0738,
-  "check": 30.0275
+  "draw": 216.7723,
+  "check": 30.3004
  },
  "image_model": [
   "gemini-nano-banana-2.1",
   "1K"
  ],
  "text_model": "gemini-3.5-flash",
- "at": "2026-12-14 00:02:11 UTC"
+ "at": "2026-12-14 00:48:26 UTC"
 }

@@ -85,5 +85,6 @@
 "verse@pet": "Contains gibberish text/letters; the concept of 'verse' is too abstract and easily confused with 'paragraph' or 'highlight'.",
 "right away@pet": "The image contains 'z' letters above the alarm clock.",
 "common knowledge@pet": "The abstract concept of 'common knowledge' is extremely difficult to guess from this image; children are more likely to guess 'melt', 'ice', 'sun', or 'science'.",
-"short-term@pet": "The image is too abstract and looks like a maze puzzle, making it very difficult for a child to associate it with the concept of 'short-term'."
+"short-term@pet": "The image is too abstract and looks like a maze puzzle, making it very difficult for a child to associate it with the concept of 'short-term'.",
+"occur@pet": "The image is much more likely to be guessed as 'spill', 'drop', 'wet', or 'water' rather than the abstract verb 'occur'."
 }
