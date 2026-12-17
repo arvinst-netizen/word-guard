@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { Battle, type BattleEvent } from '../src/core/battle/battle';
+import {
+  availableCastleStars,
+  buildingLevel,
+  castlePassives,
+  upgradeBuilding,
+} from '../src/core/castle-builder';
+import { Battle, RELIC_DEFS, type BattleEvent } from '../src/core/battle/battle';
+import { FlowDirector } from '../src/core/battle/director';
+import { distractorTierForBox, orthographicSimilarity, pickTieredCandidate } from '../src/core/learning/distractors';
+import { buildWeeklyLevel, currentWeekKey, isWeeklyLevelId, weeklySeedFor } from '../src/core/weekly';
+import { buildMatchPool, SpeedMatchSession } from '../src/core/modes/speed-match';
+import { buildSentencePuzzles, chunkSentence, isSentenceSolved } from '../src/core/modes/sentence-builder';
 import { LEVELS, customDictationLevel, dictationLevel, getCourse, parseCustomWordList, type LevelDef } from '../src/core/content/levels';
 import { pickExamDrills } from '../src/core/content/exam-drills';
 import { buildMicroStory } from '../src/core/content/stories';
@@ -666,5 +677,208 @@ describe('单词守卫 4.0：轻肉鸽远征、金卡工事、词组/拼读、�
       }
     }
     expect(totalRefs).toBeGreaterThan(1500);
+  });
+});
+
+describe('v5.0 Phase 1: 暴击、炸弹/幽灵/召唤师怪与开口施法', () => {
+  const level = LEVELS.find((l) => l.mode === 'listen' && l.stage >= 2) ?? LEVELS.find((l) => l.mode === 'listen')!;
+
+  it('快速作答触发暴击（crit=true 且 1.5× 倍率）', () => {
+    const { battle } = makeBattle(level, 11);
+    const call = runUntilCall(battle);
+    battle.tapMonster(call.monsterId);
+    const defeat = battle.drainEvents().find((e) => e.type === 'defeat');
+    expect(defeat && defeat.type === 'defeat' && defeat.gain.crit).toBe(true);
+    expect(defeat && defeat.type === 'defeat' && defeat.gain.critMult).toBe(1.5);
+  });
+
+  it('炸弹怪被精准击倒时震退全场并清除诱饵怪，漏掉扣 1.5 颗心', () => {
+    const { battle } = makeBattle(level, 12);
+    for (let t = 0; t < 20 && battle.monsters.length < 3; t += 0.05) battle.update(0.05);
+    const call = runUntilCall(battle);
+    const target = battle.monsters.find((m) => m.id === call.monsterId)!;
+    target.variant = 'bomb';
+    const other = battle.monsters.find((m) => m.id !== target.id)!;
+    other.x = 0.4;
+    const decoy = battle.monsters.find((m) => m.id !== target.id && m.id !== other.id);
+    if (decoy) decoy.decoy = true;
+    battle.tapMonster(target.id);
+    const evs = battle.drainEvents();
+    const blast = evs.find((e) => e.type === 'bombBlast');
+    expect(blast).toBeDefined();
+    expect(other.x).toBeGreaterThan(0.55);
+
+    // 验证炸弹怪漏掉扣 1.5 心
+    const b2 = makeBattle(level, 13).battle;
+    b2.hearts = 3;
+    runUntilCall(b2);
+    const bm = b2.monsters[0];
+    bm.variant = 'bomb';
+    bm.x = 0.001;
+    b2.update(0.1);
+    expect(b2.hearts).toBe(1.5);
+  });
+
+  it('召唤师怪走到中段自动召唤 1 只快跑干扰怪且只触发一次', () => {
+    const { battle } = makeBattle(level, 14);
+    runUntilCall(battle);
+    const sm = battle.monsters[0];
+    sm.variant = 'summoner';
+    sm.decoy = false;
+    sm.x = 0.57;
+    battle.update(0.05);
+    const evs = battle.drainEvents();
+    const sumEv = evs.find((e) => e.type === 'summon');
+    expect(sumEv).toBeDefined();
+    expect(sm.summoned).toBe(true);
+    battle.update(0.05);
+    expect(battle.drainEvents().some((e) => e.type === 'summon')).toBe(false);
+  });
+
+  it('开口施法直接击倒当前目标并附带 voiceCast 与暴击加成', () => {
+    const { battle } = makeBattle(level, 15);
+    const call = runUntilCall(battle);
+    expect(battle.voiceCast()).toBe(true);
+    const defeat = battle.drainEvents().find((e) => e.type === 'defeat');
+    expect(defeat && defeat.type === 'defeat' && defeat.monsterId).toBe(call.monsterId);
+    expect(defeat && defeat.type === 'defeat' && defeat.gain.voiceCast).toBe(true);
+    expect(defeat && defeat.type === 'defeat' && defeat.gain.crit).toBe(true);
+  });
+});
+
+describe('v5.0 Phase 2: 60 秒极速配对与词块拼句', () => {
+  it('60 秒极速配对：配满 5 对触发清盘时间奖励与狂热连击', () => {
+    const engine = new LearningEngine(emptyLearnerData(NOW));
+    const sm = new SpeedMatchSession(buildMatchPool(engine), createRng(21));
+    expect(sm.board.left.length).toBe(5);
+    let cleared = false;
+    for (let i = 0; i < 5; i++) {
+      const p = sm.board.left[i];
+      const res = sm.tryMatch(p.wordId, p.wordId);
+      expect(res.matched).toBe(true);
+      if (i === 4) {
+        cleared = res.boardCleared;
+        expect(res.fever).toBe(true);
+        expect(res.timeBonus).toBe(3);
+      }
+    }
+    expect(cleared).toBe(true);
+    expect(sm.boardsCleared).toBe(1);
+    expect(sm.pairsCleared).toBe(5);
+    expect(sm.score).toBeGreaterThan(400);
+  });
+
+  it('词块拼句：按自然意群切分 4–7 块且打乱后可准确判对', () => {
+    const chunks = chunkSentence('I am reading a book about animals in the park.');
+    expect(chunks.length).toBeGreaterThanOrEqual(4);
+    expect(chunks.length).toBeLessThanOrEqual(7);
+    expect(chunks.join(' ')).toBe('I am reading a book about animals in the park.');
+
+    const engine = new LearningEngine(emptyLearnerData(NOW));
+    const puzzles = buildSentencePuzzles(engine, createRng(22), 6);
+    expect(puzzles.length).toBe(6);
+    for (const p of puzzles) {
+      expect(p.chunks.length).toBeGreaterThanOrEqual(3);
+      expect(p.chunks.length).toBeLessThanOrEqual(7);
+      expect(isSentenceSolved(p.chunks, p)).toBe(true);
+      expect(isSentenceSolved([...p.chunks].reverse(), p)).toBe(false);
+    }
+  });
+});
+
+describe('v5.0 Phase 3: 可视化城堡建设与多端合并', () => {
+  it('城堡建造星计算、升级建造与被动生效正确，且多端合并保留最高等级', () => {
+    const engine = new LearningEngine(emptyLearnerData(NOW));
+    expect(availableCastleStars(engine)).toBe(5);
+    expect(buildingLevel(engine, 'frost')).toBe(0);
+    const up = upgradeBuilding(engine, 'frost');
+    expect(up.ok).toBe(true);
+    expect(up.newLevel).toBe(1);
+    expect(availableCastleStars(engine)).toBe(2);
+    expect(castlePassives(engine).frost).toBe(true);
+
+    // 余额不足时拒绝升级
+    expect(upgradeBuilding(engine, 'beacon').ok).toBe(false);
+
+    // 持久化与多端无损合并
+    const parsed = parseLearnerData(engine.serialize());
+    expect(parsed?.castle?.frost).toBe(1);
+    const remote = emptyLearnerData(NOW);
+    remote.castle = { frost: 2, garden: 2 };
+    const merged = mergeLearnerData(engine.data, remote);
+    expect(merged.castle?.frost).toBe(2);
+    expect(merged.castle?.garden).toBe(2);
+  });
+});
+
+describe('v5.0 Phase 4: 12 遗物 4 大流派羁绊与每周同种子', () => {
+  it('12 个遗物覆盖 4 大流派，凑齐 2 件同流派自动激活流派羁绊', () => {
+    expect(RELIC_DEFS.length).toBe(12);
+    const schools = new Set(RELIC_DEFS.map((r) => r.school));
+    expect(schools.size).toBe(4);
+
+    const engine = new LearningEngine(emptyLearnerData(NOW));
+    const lvl = buildExpeditionLevel(engine);
+    const battle = createBattleSession(lvl, engine, createRng(31), () => NOW);
+    const thunderPair = RELIC_DEFS.filter((r) => r.school === 'thunder').slice(0, 2);
+    battle.pendingRelics = thunderPair;
+    expect(battle.pickRelic(thunderPair[0].id)).toBe(true);
+    expect(battle.activeSynergies()).toEqual([]);
+    battle.pendingRelics = thunderPair;
+    expect(battle.pickRelic(thunderPair[1].id)).toBe(true);
+    expect(battle.activeSynergies()).toContain('thunder');
+    const ev = battle.drainEvents().find((e) => e.type === 'relicTrigger' && e.text.includes('雷神降世'));
+    expect(ev).toBeDefined();
+  });
+
+  it('每周同种子确定性生成完全相同的关卡与词序', () => {
+    const wk = currentWeekKey(Date.UTC(2026, 11, 17, 13, 0, 0));
+    expect(wk).toMatch(/^2026-W\d{2}$/);
+    const a = buildWeeklyLevel(wk);
+    const b = buildWeeklyLevel(wk);
+    expect(a.seed).toBe(weeklySeedFor(wk));
+    expect(a.seed).toBe(b.seed);
+    expect(a.level.wordIds).toEqual(b.level.wordIds);
+    expect(isWeeklyLevelId(a.level.id)).toBe(true);
+  });
+});
+
+describe('v5.0 Phase 5: 动态心流 AI 导演与阶梯形近干扰项', () => {
+  it('心流 AI 导演在连错/低血量时进入 rescue 减速保护，连快全对进入 push 冲刺', () => {
+    const dir = new FlowDirector();
+    expect(dir.zone).toBe('warmup');
+    dir.observe(false, 4, 0.8);
+    const r = dir.observe(false, 4, 0.6);
+    expect(r.zone).toBe('rescue');
+    expect(r.speedMult).toBeLessThan(0.9);
+    expect(r.suppressSpecial).toBe(true);
+
+    const dir2 = new FlowDirector();
+    for (let i = 0; i < 5; i++) dir2.observe(true, 1.4, 1);
+    const p = dir2.snapshot();
+    expect(p.zone).toBe('push');
+    expect(p.speedMult).toBeGreaterThan(1.1);
+    expect(p.boostGold).toBe(true);
+  });
+
+  it('阶梯形近干扰项按掌握度分层：初学避形近、高熟冲刺优先拉形近词', () => {
+    expect(orthographicSimilarity('quiet', 'quite')).toBeGreaterThan(0.6);
+    expect(orthographicSimilarity('apple', 'zebra')).toBeLessThan(0.35);
+    expect(distractorTierForBox(0.5)).toBe('gentle');
+    expect(distractorTierForBox(2.2)).toBe('balanced');
+    expect(distractorTierForBox(4.0)).toBe('lookalike');
+
+    const engine = new LearningEngine(emptyLearnerData(NOW));
+    // 让 cat 达到 Box 4 精通状态
+    engine.data.words.cat = {
+      recognize: { box: 4, seen: 10, perfect: 10, missed: 0, lastSeen: NOW, due: NOW },
+    };
+    let nearHits = 0;
+    const rng = createRng(99);
+    for (let i = 0; i < 40; i++) {
+      const picked = pickTieredCandidate(['car', 'elephant', 'umbrella'], new Set(['cat']), engine, 'recognize', rng, true);
+      if (picked === 'car') nearHits++;
+    }
+    expect(nearHits).toBeGreaterThan(22);
   });
 });

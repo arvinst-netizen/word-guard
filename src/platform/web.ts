@@ -4,6 +4,7 @@ import type {
   Platform,
   SfxAdapter,
   SfxName,
+  SpeechAccent,
   SpeechAdapter,
   StorageAdapter,
 } from './types';
@@ -164,7 +165,9 @@ class AudioBus {
 class SystemSpeechAdapter implements SpeechAdapter {
   private static readonly FADE_MS = DUCK_FADE_SEC * 1000;
   private bus: AudioBus;
-  private voice: SpeechSynthesisVoice | null = null;
+  private voiceUs: SpeechSynthesisVoice | null = null;
+  private voiceUk: SpeechSynthesisVoice | null = null;
+  accent: SpeechAccent = 'us';
   private supported: boolean;
   private voiceCount = 0;
   private englishCount = 0;
@@ -192,16 +195,26 @@ class SystemSpeechAdapter implements SpeechAdapter {
       this.voiceCount = voices.length;
       this.englishCount = en.length;
       this.noEnglish = voices.length > 0 && en.length === 0;
-      const preferred = ['Google US English', 'Microsoft Aria', 'Microsoft Jenny', 'Samantha'];
-      this.voice =
-        preferred.map((name) => en.find((v) => v.name.includes(name))).find(Boolean) ??
+      const prefUs = ['Google US English', 'Microsoft Aria', 'Microsoft Jenny', 'Samantha'];
+      this.voiceUs =
+        prefUs.map((name) => en.find((v) => v.name.includes(name))).find(Boolean) ??
         en.find((v) => v.lang === 'en-US' && v.localService) ??
         en.find((v) => v.lang === 'en-US') ??
         en[0] ??
         null;
+      const prefUk = ['Google UK English Female', 'Google UK English Male', 'Microsoft Sonia', 'Microsoft Libby', 'Daniel', 'Martha'];
+      this.voiceUk =
+        prefUk.map((name) => en.find((v) => v.name.includes(name))).find(Boolean) ??
+        en.find((v) => v.lang?.toLowerCase().replace('_', '-') === 'en-gb' && v.localService) ??
+        en.find((v) => v.lang?.toLowerCase().replace('_', '-') === 'en-gb') ??
+        this.voiceUs;
     };
     loadVoices();
     window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+  }
+
+  setAccent(accent: SpeechAccent): void {
+    this.accent = accent;
   }
 
   get available(): boolean {
@@ -293,10 +306,11 @@ class SystemSpeechAdapter implements SpeechAdapter {
   private speakNow(text: string, rate = 1): void {
     const synth = window.speechSynthesis;
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US';
-    if (this.voice && !IS_IOS) {
-      u.voice = this.voice;
-      u.lang = this.voice.lang;
+    const chosen = this.accent === 'uk' ? this.voiceUk : this.voiceUs;
+    u.lang = this.accent === 'uk' ? 'en-GB' : 'en-US';
+    if (chosen && !IS_IOS) {
+      u.voice = chosen;
+      u.lang = chosen.lang;
     }
     const mult = Math.max(0.5, Math.min(1.5, rate));
     u.rate = (IS_IOS ? 0.85 : 0.8) * mult;
@@ -351,6 +365,9 @@ class RecordedSpeechAdapter implements SpeechAdapter {
   private bus: AudioBus;
   private fallback: SystemSpeechAdapter;
   private files: Record<string, string> | null = null;
+  private ukFiles: Record<string, string> | null = null;
+  private ukChecked = false;
+  accent: SpeechAccent = 'us';
   private voice = '';
   private base = 'audio/';
   private raw = new Map<string, Promise<ArrayBuffer>>();
@@ -377,12 +394,35 @@ class RecordedSpeechAdapter implements SpeechAdapter {
     }
   }
 
+  setAccent(accent: SpeechAccent): void {
+    this.accent = accent;
+    this.fallback.setAccent(accent);
+    if (accent === 'uk' && !this.ukChecked && typeof fetch !== 'undefined' && location.protocol !== 'file:') {
+      this.ukChecked = true;
+      fetch('audio/uk/index.json', { cache: 'no-cache' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { files?: Record<string, string> } | null) => {
+          if (data?.files) this.ukFiles = data.files;
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  private activeEntry(text: string): { url: string; cacheKey: string } | null {
+    if (this.accent === 'uk') {
+      if (this.ukFiles?.[text]) return { url: 'audio/uk/' + this.ukFiles[text], cacheKey: 'uk:' + text };
+      return null; // 英音未预录时回退至 en-GB 系统朗读
+    }
+    if (this.files?.[text]) return { url: this.base + this.files[text], cacheKey: 'us:' + text };
+    return null;
+  }
+
   get available(): boolean {
     return !!this.files || this.fallback.available;
   }
 
   has(text: string): boolean {
-    return !!this.files?.[text];
+    return !!this.activeEntry(text);
   }
 
   primeInGesture(): void {
@@ -390,39 +430,42 @@ class RecordedSpeechAdapter implements SpeechAdapter {
   }
 
   private load(text: string): Promise<ArrayBuffer> {
-    let p = this.raw.get(text);
+    const entry = this.activeEntry(text);
+    if (!entry) return Promise.reject(new Error('NO_RECORDING'));
+    let p = this.raw.get(entry.cacheKey);
     if (!p) {
-      p = fetch(this.base + this.files![text]).then((r) => {
+      p = fetch(entry.url).then((r) => {
         if (!r.ok) throw new Error(String(r.status));
         return r.arrayBuffer();
       });
-      p.catch(() => this.raw.delete(text));
-      this.raw.set(text, p);
+      p.catch(() => this.raw.delete(entry.cacheKey));
+      this.raw.set(entry.cacheKey, p);
     }
     return p;
   }
 
   private decode(text: string): Promise<AudioBuffer> {
-    let p = this.decoded.get(text);
+    const entry = this.activeEntry(text);
+    if (!entry) return Promise.reject(new Error('NO_RECORDING'));
+    let p = this.decoded.get(entry.cacheKey);
     if (!p) {
       const ac = this.bus.ctx!;
       p = this.load(text).then((buf) => ac.decodeAudioData(buf.slice(0)));
-      p.catch(() => this.decoded.delete(text));
-      this.decoded.set(text, p);
+      p.catch(() => this.decoded.delete(entry.cacheKey));
+      this.decoded.set(entry.cacheKey, p);
     }
     return p;
   }
 
   prefetch(texts: string[]): void {
-    if (!this.files) return;
     for (const t of texts) {
-      if (this.files[t]) this.load(t).catch(() => undefined);
+      if (this.activeEntry(t)) this.load(t).catch(() => undefined);
     }
   }
 
   say(text: string, opts: { interrupt?: boolean; rate?: number } = {}): void {
     const ac = this.bus.ctx;
-    if (!this.files?.[text] || !ac) {
+    if (!this.activeEntry(text) || !ac) {
       this.fallback.say(text, opts);
       return;
     }
@@ -489,14 +532,15 @@ class RecordedSpeechAdapter implements SpeechAdapter {
   }
 
   test(text: string, cb: (ok: boolean, detail: string) => void): void {
-    if (!this.files?.[text] || !this.bus.ctx) {
-      this.fallback.test(text, (ok, msg) => cb(ok, `系统朗读：${msg}`));
+    if (!this.activeEntry(text) || !this.bus.ctx) {
+      const tag = this.accent === 'uk' ? '英音系统朗读' : '系统朗读';
+      this.fallback.test(text, (ok, msg) => cb(ok, `${tag}：${msg}`));
       return;
     }
     const prevStarts = this.starts;
     this.say(text);
     window.setTimeout(
-      () => cb(this.starts > prevStarts, `录音发音（${this.voice.split('-').pop()}）；${this.bus.describe()}`),
+      () => cb(this.starts > prevStarts, `${this.accent === 'uk' ? '英音' : '美音'}录音发音（${this.voice.split('-').pop()}）；${this.bus.describe()}`),
       2500,
     );
   }
@@ -623,6 +667,23 @@ class WebSfxAdapter implements SfxAdapter {
         [1319, 0.1, 'triangle'],
         [1568, 0.34, 'triangle'],
       ],
+      crit: [
+        [880, 0.05, 'triangle'],
+        [1319, 0.06, 'square'],
+        [1760, 0.07, 'triangle'],
+        [2349, 0.18, 'sine'],
+      ],
+      bomb: [
+        [190, 0.09, 'sawtooth'],
+        [120, 0.12, 'sawtooth'],
+        [68, 0.24, 'triangle'],
+      ],
+      summon: [
+        [440, 0.08, 'sine'],
+        [554, 0.08, 'sine'],
+        [659, 0.09, 'triangle'],
+        [880, 0.16, 'sine'],
+      ],
     };
 
     let t = ac.currentTime;
@@ -649,8 +710,22 @@ const CHORDS = [
   [53, 57, 60],
   [55, 59, 62],
 ];
+const BOSS_CHORDS = [
+  [57, 60, 64], // Am
+  [53, 57, 60], // F
+  [50, 53, 57], // Dm
+  [52, 56, 59], // E
+];
 const ARP = [0, 1, 2, 3, 2, 1, 3, 1];
-const STEP_SEC = 60 / 100 / 2;
+const COMBO_LEAD = [12, 14, 16, 19, 16, 19, 21, 19];
+const MOOD_STEP_SEC: Record<MusicMood, number> = {
+  off: 60 / 100 / 2,
+  calm: 60 / 94 / 2,
+  battle: 60 / 104 / 2,
+  combo: 60 / 114 / 2,
+  boss: 60 / 118 / 2,
+  danger: 60 / 128 / 2,
+};
 const MUSIC_GAIN = 0.55;
 
 class WebMusicAdapter implements MusicAdapter {
@@ -725,30 +800,62 @@ class WebMusicAdapter implements MusicAdapter {
     while (this.nextTime < ac.currentTime + 0.15) {
       if (this.mood !== 'off' && !this._muted) this.playStep(this.step, this.nextTime);
       this.step = (this.step + 1) % (CHORDS.length * 8);
-      this.nextTime += STEP_SEC;
+      this.nextTime += MOOD_STEP_SEC[this.mood];
     }
   }
 
   private playStep(step: number, t: number): void {
     const bar = Math.floor(step / 8);
     const beat = step % 8;
-    const chord = CHORDS[bar];
-    const arpNote = (i: number) => (i === 3 ? chord[0] + 12 : chord[i]);
     const mood = this.mood;
+    const stepSec = MOOD_STEP_SEC[mood];
+    const chords = mood === 'boss' ? BOSS_CHORDS : CHORDS;
+    const chord = chords[bar];
+    const arpNote = (i: number) => (i === 3 ? chord[0] + 12 : chord[i]);
 
+    // Layer 1: Warm pad chord (or dark boss pad)
     if (beat === 0) {
-      for (const n of chord) this.note(midiToFreq(n), t, STEP_SEC * 8, 'sine', 0.035, 0.25);
+      const padType: OscillatorType = mood === 'boss' ? 'triangle' : 'sine';
+      const padVol = mood === 'boss' ? 0.042 : 0.035;
+      for (const n of chord) this.note(midiToFreq(n), t, stepSec * 8, padType, padVol, 0.22);
     }
+
+    // Layer 2: Arpeggio pulse
     if (mood !== 'calm' || beat % 2 === 0) {
       const oct = mood === 'danger' ? 12 : 0;
-      this.note(midiToFreq(arpNote(ARP[beat]) + 12 + oct), t, STEP_SEC * 0.9, 'triangle', mood === 'calm' ? 0.05 : 0.06, 0.005);
+      const arpVol = mood === 'calm' ? 0.05 : mood === 'combo' ? 0.07 : 0.06;
+      this.note(midiToFreq(arpNote(ARP[beat]) + 12 + oct), t, stepSec * 0.9, 'triangle', arpVol, 0.005);
     }
-    if (mood !== 'calm' && (beat % 4 === 0 || (mood === 'danger' && beat % 2 === 0))) {
-      this.note(midiToFreq(chord[0] - 24), t, STEP_SEC * 1.6, 'sine', 0.12, 0.01);
+
+    // Layer 3: Driving bassline
+    if (mood !== 'calm') {
+      const bassStep = mood === 'danger' || mood === 'boss' ? beat % 2 === 0 : beat % 4 === 0;
+      if (bassStep) {
+        const bassNote = mood === 'boss' && beat % 4 === 2 ? chord[2] - 24 : chord[0] - 24;
+        const bassType: OscillatorType = mood === 'boss' ? 'sawtooth' : 'sine';
+        const bassVol = mood === 'boss' ? 0.075 : 0.12;
+        this.note(midiToFreq(bassNote), t, stepSec * 1.4, bassType, bassVol, 0.01);
+      }
     }
-    if (mood === 'danger') {
+
+    // Layer 4: High-energy combo sparkle melody
+    if (mood === 'combo' && (beat === 0 || beat === 2 || beat === 3 || beat === 5 || beat === 6)) {
+      this.note(midiToFreq(chord[0] + COMBO_LEAD[beat]), t, stepSec * 0.85, 'sine', 0.055, 0.006);
+    }
+
+    // Layer 5: Boss dramatic lead + Percussion
+    if (mood === 'boss') {
       if (beat % 4 === 0) this.kick(t);
-      this.hat(t, beat % 2 === 1 ? 0.05 : 0.025);
+      if (beat === 2 || beat === 6) this.hat(t, 0.045);
+      if (beat === 0 || beat === 3 || beat === 6) {
+        this.note(midiToFreq(chord[2] + 12), t, stepSec * 1.2, 'triangle', 0.055, 0.01);
+      }
+    } else if (mood === 'combo') {
+      if (beat === 0 || beat === 4) this.kick(t);
+      if (beat % 2 === 1) this.hat(t, 0.032);
+    } else if (mood === 'danger') {
+      if (beat % 4 === 0 || beat === 6) this.kick(t);
+      this.hat(t, beat % 2 === 1 ? 0.055 : 0.028);
     }
   }
 

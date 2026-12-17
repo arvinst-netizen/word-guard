@@ -4,8 +4,12 @@ export interface StorageAdapter {
   remove(key: string): Promise<void>;
 }
 
+export type SpeechAccent = 'us' | 'uk';
+
 export interface SpeechAdapter {
   readonly available: boolean;
+  accent?: SpeechAccent;
+  setAccent?(accent: SpeechAccent): void;
   has?(text: string): boolean;
   say(text: string, opts?: { interrupt?: boolean; rate?: number }): void;
   prefetch?(texts: string[]): void;
@@ -30,7 +34,10 @@ export type SfxName =
   | 'card'
   | 'tick'
   | 'record'
-  | 'intro';
+  | 'intro'
+  | 'crit'
+  | 'bomb'
+  | 'summon';
 
 export interface SfxAdapter {
   muted: boolean;
@@ -38,7 +45,7 @@ export interface SfxAdapter {
   play(name: SfxName, pitch?: number): void;
 }
 
-export type MusicMood = 'off' | 'calm' | 'battle' | 'danger';
+export type MusicMood = 'off' | 'calm' | 'battle' | 'combo' | 'boss' | 'danger';
 
 export interface MusicAdapter {
   muted: boolean;

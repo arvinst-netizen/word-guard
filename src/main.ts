@@ -8,6 +8,7 @@ import { makeEmojiUnsupportedChecker } from './game/emoji';
 import { FONT_CSS, UI_GLYPHS } from './game/fonts';
 import { hasIconLoaded, isArtPic, isIconPic, isTextPic, loadArtManifest, preloadIcons } from './game/pictures';
 import { BattleScene } from './game/scenes/BattleScene';
+import { CastleScene } from './game/scenes/CastleScene';
 import { DuelScene } from './game/scenes/DuelScene';
 import { ExamDrillScene } from './game/scenes/ExamDrillScene';
 import { LevelsScene } from './game/scenes/LevelsScene';
@@ -15,6 +16,8 @@ import { MenuScene } from './game/scenes/MenuScene';
 import { SplashScene } from './game/scenes/SplashScene';
 import { PlacementScene } from './game/scenes/PlacementScene';
 import { ResultScene } from './game/scenes/ResultScene';
+import { SentenceBuilderScene } from './game/scenes/SentenceBuilderScene';
+import { SpeedMatchScene } from './game/scenes/SpeedMatchScene';
 import { StatsScene } from './game/scenes/StatsScene';
 import { WordBookScene } from './game/scenes/WordBookScene';
 import { hex, PALETTE, setRenderScale } from './game/theme';
@@ -89,7 +92,7 @@ async function boot(): Promise<void> {
     },
     input: { activePointers: 3 },
     audio: { noAudio: true },
-    scene: [SplashScene, MenuScene, LevelsScene, BattleScene, ResultScene, WordBookScene, PlacementScene, StatsScene, DuelScene, ExamDrillScene],
+    scene: [SplashScene, MenuScene, LevelsScene, BattleScene, ResultScene, WordBookScene, PlacementScene, StatsScene, DuelScene, ExamDrillScene, SpeedMatchScene, SentenceBuilderScene, CastleScene],
   });
 
   bindUiArtGame(game);

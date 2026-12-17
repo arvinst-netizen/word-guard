@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import {
+  SCHOOL_LABELS,
   SPELL_STUN,
+  SYNERGY_DEFS,
   TAP_STUN,
   type Battle,
   type BattleEvent,
@@ -49,6 +51,7 @@ import {
   viewW,
   type FieldTheme,
 } from '../theme';
+import { isSpeechRecSupported, listenForWord, stopSpeechRec } from '../speech-rec';
 import { uiArtKey } from '../ui-art';
 import { drawCastleVector, makeCastle } from '../ui/castle';
 import { isDialogOpen } from '../ui/dialog';
@@ -127,6 +130,7 @@ export class BattleScene extends Phaser.Scene {
   private ghost?: SharedGhostPayload;
   private ghostText?: Phaser.GameObjects.Text;
   private ghostCheckpoints: number[] = [];
+  private voiceCasting = false;
 
   constructor() {
     super('battle');
@@ -244,6 +248,11 @@ export class BattleScene extends Phaser.Scene {
         this.skillUses++;
         return;
       }
+      if ((e.key === 'v' || e.key === 'V') && this.battle.mode !== 'spell' && isSpeechRecSupported()) {
+        e.preventDefault();
+        this.triggerVoiceCast();
+        return;
+      }
       if (this.battle.mode === 'spell' && this.battle.call && /^[a-zA-Z]$/.test(e.key)) {
         const ch = e.key.toLowerCase();
         const idx = this.battle.call.tiles.findIndex((t) => !t.used && t.ch === ch);
@@ -256,6 +265,8 @@ export class BattleScene extends Phaser.Scene {
     window.addEventListener('keydown', this.onKeyDown);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      stopSpeechRec();
+      this.voiceCasting = false;
       if (this.onKeyDown) {
         window.removeEventListener('keydown', this.onKeyDown);
         this.onKeyDown = undefined;
@@ -311,7 +322,14 @@ export class BattleScene extends Phaser.Scene {
 
   private updateMusic(): void {
     const danger = this.battle.monsters.some((m) => !m.decoy && m.x < 0.35);
-    ctx().platform.music.setMood(danger ? 'danger' : 'battle');
+    const mood = danger
+      ? 'danger'
+      : this.level.boss
+        ? 'boss'
+        : this.battle.combo >= 5
+          ? 'combo'
+          : 'battle';
+    ctx().platform.music.setMood(mood);
     if (this.dangerGlow) {
       const urgent = this.battle.monsters.some((m) => !m.decoy && m.x < 0.28);
       if (urgent) {
@@ -993,6 +1011,27 @@ export class BattleScene extends Phaser.Scene {
       if (this.battle.mode === 'listen') this.renderListenPanel();
       else if (this.battle.mode === 'reverse') this.renderReversePanel();
       else this.renderSpellPanel();
+      // 开口施法按钮（非拼写模式 + 浏览器支持语音识别时显示）
+      if (this.battle.mode !== 'spell' && isSpeechRecSupported()) {
+        const vx = panel.x + panel.w - (portrait ? 78 : 84);
+        const vy = portrait ? panel.y + 68 : panel.y + panel.h / 2 - 4;
+        const vbtn = makeButton(
+          this,
+          vx,
+          vy,
+          portrait ? 124 : 128,
+          portrait ? 56 : 60,
+          this.voiceCasting ? '🎤 聆听中' : '🎤 开口施法',
+          () => this.triggerVoiceCast(),
+          {
+            fill: this.voiceCasting ? 0x38bdf8 : 0xe0f2fe,
+            textColor: this.voiceCasting ? PALETTE.white : 0x0369a1,
+            fontSize: portrait ? 18 : 19,
+            radius: 16,
+          },
+        );
+        this.panel.add(vbtn);
+      }
     } else {
       const msg = this.battle.monsters.length === 0 ? '小怪要来啦……' : '准备……';
       this.panel.add(this.add.text(panel.x + panel.w / 2, panel.y + panel.h / 2, msg, textStyle(30, PALETTE.inkSoft)).setOrigin(0.5));
@@ -1230,6 +1269,47 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: bar, scaleX: 0, duration: seconds * 1000 });
   }
 
+  private triggerVoiceCast(): void {
+    const call = this.battle.call;
+    if (!call || this.ended || !this.running || this.battle.stunned) return;
+    if (this.voiceCasting) {
+      stopSpeechRec();
+      this.voiceCasting = false;
+      this.renderPanel();
+      return;
+    }
+    const targetWord = wordById(call.wordId).en;
+    const callMonsterId = call.monsterId;
+    this.voiceCasting = true;
+    this.renderPanel();
+    listenForWord(targetWord, {
+      lang: ctx().accent === 'uk' ? 'en-GB' : 'en-US',
+      onStart: () => {
+        if (!this.scene.isActive()) return;
+        this.floatText(this.L.W / 2, this.L.panel.y - 18, '🎤 请大声读出英文单词！', 0x0284c7, 24, 1400);
+      },
+      onResult: (ok, heard) => {
+        this.voiceCasting = false;
+        if (!this.scene.isActive() || this.ended) return;
+        if (ok && this.battle.call?.monsterId === callMonsterId) {
+          this.battle.voiceCast();
+          for (const ev of this.battle.drainEvents()) this.handle(ev);
+        } else {
+          ctx().platform.sfx.play('tap');
+          const msg = heard ? `听到「${heard}」，再试或直接点小怪` : '没听清楚，再试一次或直接点击';
+          this.floatText(this.L.W / 2, this.L.panel.y - 18, msg, PALETTE.inkSoft, 20, 1200);
+          this.renderPanel();
+        }
+      },
+      onError: (msg) => {
+        this.voiceCasting = false;
+        if (!this.scene.isActive() || this.ended) return;
+        this.floatText(this.L.W / 2, this.L.panel.y - 18, msg, PALETTE.inkSoft, 20, 1100);
+        this.renderPanel();
+      },
+    });
+  }
+
   private sayCurrent(interrupt = true, allowSlow = false): void {
     const call = this.battle.call;
     if (!call) return;
@@ -1272,13 +1352,22 @@ export class BattleScene extends Phaser.Scene {
       case 'defeat': {
         const view = this.views.get(ev.monsterId);
         this.views.delete(ev.monsterId);
-        sfx.play('correct', 1 + Math.min(8, Math.max(0, ev.gain.combo - 1)) * 0.06);
-        haptic(12);
+        if (ev.gain.crit) {
+          sfx.play('crit', 1 + Math.min(6, Math.max(0, ev.gain.combo - 1)) * 0.04);
+          haptic([18, 22, 28]);
+        } else {
+          sfx.play('correct', 1 + Math.min(8, Math.max(0, ev.gain.combo - 1)) * 0.06);
+          haptic(12);
+        }
         if (view) {
-          this.shootStar(view, () => {
-            this.popWithLabel(view, ev.wordId, ev.gain);
-            this.hitBoss(view.x, view.y);
-          });
+          this.shootStar(
+            view,
+            () => {
+              this.popWithLabel(view, ev.wordId, ev.gain);
+              this.hitBoss(view.x, view.y);
+            },
+            { crit: !!ev.gain.crit, voiceCast: !!ev.gain.voiceCast },
+          );
         } else {
           this.refreshScore(true);
         }
@@ -1291,7 +1380,7 @@ export class BattleScene extends Phaser.Scene {
         this.renderPanel();
         this.redrawTop();
         this.refreshCombo(ev.gain.combo >= 2);
-        this.pet?.cheer(ev.gain.combo >= 3 ? 34 : 18);
+        this.pet?.cheer(ev.gain.crit ? 42 : ev.gain.combo >= 3 ? 34 : 18);
         break;
       }
       case 'wrongTap': {
@@ -1388,14 +1477,25 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'armorBreak': {
         const view = this.views.get(ev.monsterId);
-        sfx.play('streak', 1.25);
+        sfx.play(ev.gain.crit ? 'crit' : 'streak', 1.25);
         haptic(25);
         if (view) {
-          this.shootStar(view, () => {
-            view.breakArmor();
-            this.floatText(view.x, view.y - 84 * view.scaleY, `破盾击退！+${ev.gain.points}`, 0x3b82f6, 28, 900);
-            this.refreshScore(true);
-          });
+          this.shootStar(
+            view,
+            () => {
+              view.breakArmor();
+              this.floatText(
+                view.x,
+                view.y - 84 * view.scaleY,
+                `${ev.gain.crit ? '💥暴击破盾！' : '破盾击退！'}+${ev.gain.points}`,
+                ev.gain.crit ? 0xf59e0b : 0x3b82f6,
+                28,
+                900,
+              );
+              this.refreshScore(true);
+            },
+            { crit: !!ev.gain.crit, voiceCast: !!ev.gain.voiceCast },
+          );
         } else {
           this.refreshScore(true);
         }
@@ -1403,6 +1503,35 @@ export class BattleScene extends Phaser.Scene {
         this.renderPanel();
         this.refreshCombo(ev.gain.combo >= 2);
         this.pet?.cheer(20);
+        break;
+      }
+      case 'bombBlast': {
+        sfx.play('bomb');
+        haptic([30, 20, 60]);
+        this.cameras.main.shake(260, 0.008);
+        const { W, field } = this.L;
+        const bx = W / 2;
+        const by = field.y + field.h * 0.5;
+        const ring = this.add.circle(bx, by, 32).setStrokeStyle(10, 0xf97316, 0.95).setDepth(75);
+        this.tweens.add({ targets: ring, scale: 6.5, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+        this.floatText(
+          W / 2,
+          field.y + field.h * 0.34,
+          ev.clearedDecoyId !== undefined ? '💣 炸弹怪爆破！震退全场并清除诱饵' : `💣 炸弹怪爆破！震退 ${ev.knocked} 只小怪`,
+          0xea580c,
+          28,
+          1050,
+        );
+        break;
+      }
+      case 'summon': {
+        sfx.play('summon');
+        const sv = this.views.get(ev.summonerId);
+        if (sv) {
+          const vortex = this.add.circle(sv.x, sv.y, 20).setStrokeStyle(6, 0xa855f7, 0.9).setDepth(52);
+          this.tweens.add({ targets: vortex, scale: 3.2, alpha: 0, duration: 420, onComplete: () => vortex.destroy() });
+          this.floatText(sv.x, sv.y - 94 * sv.scaleY, '🔮 召唤师唤出小怪！', 0x7c3aed, 24, 950);
+        }
         break;
       }
       case 'finalWave': {
@@ -1631,17 +1760,62 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private shootStar(target: MonsterView, onHit: () => void): void {
+  private shootStar(
+    target: MonsterView,
+    onHit: () => void,
+    opts: { crit?: boolean; voiceCast?: boolean } = {},
+  ): void {
     const l = this.L.launcher;
+    const sx = l.x;
     const sy = l.y - (this.L.portrait ? 37 : 46);
-    const star = this.add.star(l.x, sy, 5, 8, 18, PALETTE.sun).setStrokeStyle(3, PALETTE.ink).setDepth(40);
+    const tx = target.x;
+    const ty = target.y - 10;
+    const petKind = petState(ctx().engine)?.kind ?? 0;
+    const baseCol = opts.voiceCast
+      ? 0x38bdf8
+      : opts.crit
+        ? 0xf59e0b
+        : petKind === 0
+          ? 0xff9f1c
+          : petKind === 1
+            ? 0x34d399
+            : 0xa78bfa;
+    const star = this.add
+      .star(sx, sy, opts.crit ? 6 : 5, opts.crit ? 11 : 8, opts.crit ? 24 : 18, baseCol)
+      .setStrokeStyle(3, opts.crit ? 0xffffff : PALETTE.ink)
+      .setDepth(44);
+
+    // 抛物线弹道 + 拖尾粒子
+    const midX = (sx + tx) / 2;
+    const midY = Math.min(sy, ty) - (opts.crit ? 110 : 75);
+    const state = { t: 0 };
+    let lastTrail = 0;
     this.tweens.add({
-      targets: star,
-      x: target.x,
-      y: target.y - 10,
-      angle: 360,
-      duration: 220,
+      targets: state,
+      t: 1,
+      duration: opts.crit ? 200 : 230,
       ease: 'Quad.easeIn',
+      onUpdate: () => {
+        const t = state.t;
+        const u = 1 - t;
+        const px = u * u * sx + 2 * u * t * midX + t * t * tx;
+        const py = u * u * sy + 2 * u * t * midY + t * t * ty;
+        star.setPosition(px, py);
+        star.setAngle(t * 540);
+        if (t - lastTrail >= 0.1) {
+          lastTrail = t;
+          const dot = this.add
+            .circle(px, py, opts.crit ? 7 : 5, opts.crit ? 0xfef08a : baseCol, 0.85)
+            .setDepth(42);
+          this.tweens.add({
+            targets: dot,
+            scale: 0.1,
+            alpha: 0,
+            duration: 180,
+            onComplete: () => dot.destroy(),
+          });
+        }
+      },
       onComplete: () => {
         star.destroy();
         onHit();
@@ -1667,8 +1841,23 @@ export class BattleScene extends Phaser.Scene {
     lbl.setX(Math.max(lbl.displayWidth / 2 + 8, Math.min(this.L.W - lbl.displayWidth / 2 - 8, x)));
     this.tweens.add({ targets: lbl, y: ly - 70, alpha: 0, duration: 1100, ease: 'Quad.easeOut', onComplete: () => lbl.destroy() });
 
-    const ring = this.add.circle(x, y, 30).setStrokeStyle(8, PALETTE.sun, 1).setDepth(44);
-    this.tweens.add({ targets: ring, scale: 2.6, alpha: 0, duration: 320, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+    const ring = this.add
+      .circle(x, y, gain.crit ? 38 : 30)
+      .setStrokeStyle(gain.crit ? 11 : 8, gain.crit ? 0xf59e0b : PALETTE.sun, 1)
+      .setDepth(44);
+    this.tweens.add({
+      targets: ring,
+      scale: gain.crit ? 3.4 : 2.6,
+      alpha: 0,
+      duration: gain.crit ? 380 : 320,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    if (gain.crit) {
+      this.cameras.main.shake(150, 0.0065);
+      const critLabel = gain.voiceCast ? '🎤 开口暴击！×1.95' : `💥 暴击！×${gain.critMult ?? 1.5}`;
+      this.floatText(x, y - 74, critLabel, 0xd97706, 30, 820);
+    }
 
     const count = 10 + Math.min(10, gain.combo * 2);
     for (let i = 0; i < count; i++) {
@@ -1716,14 +1905,17 @@ export class BattleScene extends Phaser.Scene {
       this.floatText(x + 86, y + 14, '快！', PALETTE.carrotDark, 24, 500);
     }
     if (gain.bonus) {
-      this.floatText(
-        x,
-        y - 30,
-        gain.bonus >= 100 ? `金色小怪 +${gain.bonus}` : `抓住快跑怪 +${gain.bonus}`,
-        gain.bonus >= 100 ? 0xe0a41c : PALETTE.carrotDark,
-        gain.bonus >= 100 ? 30 : 22,
-        700,
-      );
+      const label =
+        gain.bonus >= 200
+          ? `✨ 金色小怪 +${gain.bonus}`
+          : gain.bonus >= 140
+            ? `🔮 斩杀召唤师 +${gain.bonus}`
+            : gain.bonus >= 120
+              ? `👻 驱散幽灵 +${gain.bonus}`
+              : gain.bonus >= 100
+                ? `💣 爆破奖励 +${gain.bonus}`
+                : `⚡ 抓住快跑怪 +${gain.bonus}`;
+      this.floatText(x, y - 30, label, gain.bonus >= 100 ? 0xe0a41c : PALETTE.carrotDark, gain.bonus >= 100 ? 28 : 22, 700);
     }
     const callout = STREAK_CALLOUTS.find(([n]) => n === gain.combo);
     if (callout) this.streakBanner(callout[1], STREAK_CALLOUTS.indexOf(callout));
@@ -1967,37 +2159,51 @@ export class BattleScene extends Phaser.Scene {
     ctx().platform.sfx.play('card');
     const layer = this.makeOverlay();
     const { W, H, portrait } = this.L;
-    const pw = Math.min(W - 30, portrait ? 640 : 780);
-    const ph = portrait ? 520 : 380;
+    const pw = Math.min(W - 30, portrait ? 640 : 820);
+    const ph = portrait ? 560 : 410;
     const x0 = W / 2 - pw / 2;
     const y0 = H / 2 - ph / 2;
     const g = this.add.graphics();
     drawBoard(g, x0, y0, pw, ph, 26);
     layer.add(g);
 
-    layer.add(this.add.text(W / 2, y0 + 44, `✨ 第 ${wave} 波通关 · 选一个战术祝福`, textStyle(30, PALETTE.carrotDark)).setOrigin(0.5));
+    const activeSyn = this.battle.activeSynergies();
+    const synLine = activeSyn.length
+      ? `已激活羁绊：${activeSyn.map((s) => SYNERGY_DEFS.find((x) => x.school === s)?.name ?? s).join(' · ')}`
+      : '同流派凑齐 2 件可激活强力流派羁绊！';
+    layer.add(this.add.text(W / 2, y0 + 40, `✨ 第 ${wave} 波通关 · 选一个战术祝福`, textStyle(28, PALETTE.carrotDark)).setOrigin(0.5));
+    layer.add(this.add.text(W / 2, y0 + 72, synLine, textStyle(16, activeSyn.length ? PALETTE.good : PALETTE.inkSoft)).setOrigin(0.5));
 
     const cols = portrait ? 1 : 3;
     const gap = 14;
     const cw = portrait ? pw - 48 : (pw - 48 - gap * 2) / 3;
-    const ch = portrait ? 116 : 210;
+    const ch = portrait ? 132 : 244;
 
     choices.forEach((rel, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
       const cx = portrait ? W / 2 : x0 + 24 + cw / 2 + col * (cw + gap);
-      const cy = y0 + (portrait ? 136 + row * (ch + gap) : 210);
+      const cy = y0 + (portrait ? 162 + row * (ch + gap) : 230);
+      const haveInSchool = this.battle.schoolCount(rel.school);
+      const willActivate = haveInSchool === 1;
       const card = this.add.container(cx, cy);
       const cg = this.add.graphics();
-      cg.fillStyle(PALETTE.ink, 1);
+      cg.fillStyle(willActivate ? PALETTE.carrot : PALETTE.ink, 1);
       cg.fillRoundedRect(-cw / 2 - 3, -ch / 2 - 3, cw + 6, ch + 6, 18);
-      cg.fillStyle(0xfff9ec, 1);
+      cg.fillStyle(willActivate ? 0xfff5d6 : 0xfff9ec, 1);
       cg.fillRoundedRect(-cw / 2, -ch / 2, cw, ch, 15);
       card.add(cg);
-      card.add(this.add.text(0, portrait ? -22 : -44, rel.name, textStyle(24, PALETTE.ink)).setOrigin(0.5));
+
+      const schoolTag = `${SCHOOL_LABELS[rel.school]} (${haveInSchool}/2)${willActivate ? ' · 即将激活羁绊!' : ''}`;
       card.add(
         this.add
-          .text(0, portrait ? 20 : 18, rel.desc, textStyle(16, PALETTE.inkSoft, undefined, { wordWrap: { width: cw - 24 }, align: 'center' }))
+          .text(0, portrait ? -44 : -84, schoolTag, textStyle(14, willActivate ? PALETTE.carrotDark : 0x6b7280))
+          .setOrigin(0.5),
+      );
+      card.add(this.add.text(0, portrait ? -14 : -42, rel.name, textStyle(24, PALETTE.ink)).setOrigin(0.5));
+      card.add(
+        this.add
+          .text(0, portrait ? 28 : 26, rel.desc, textStyle(16, PALETTE.inkSoft, undefined, { wordWrap: { width: cw - 24 }, align: 'center' }))
           .setOrigin(0.5),
       );
       card.setSize(cw, ch).setInteractive({ useHandCursor: true });
@@ -2120,6 +2326,7 @@ export class BattleScene extends Phaser.Scene {
       checkpoints: this.level.timeLimitSec
         ? [...this.ghostCheckpoints, summary.total].slice(0, 9)
         : undefined,
+      schoolBadge: this.battle.activeSynergies()[0] ? SCHOOL_LABELS[this.battle.activeSynergies()[0]] : undefined,
     };
 
     const pet = petState(engine);

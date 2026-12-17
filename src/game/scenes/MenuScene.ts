@@ -5,6 +5,7 @@ import { wordById, WORDS } from '../../core/content/words';
 import { addDailyBonus, claimParentGoal, limitStatus, makeParentQuiz, parentGoalProgress } from '../../core/parent';
 import { placementLabel } from '../../core/placement';
 import { buildChallengeLevel, buildExpeditionLevel, continueTarget, reviewCandidateCount } from '../../core/progress';
+import { buildWeeklyLevel } from '../../core/weekly';
 import {
   CASTLE_NAMES,
   castleTier,
@@ -34,6 +35,7 @@ import { openFeedbackDialog } from '../feedback';
 import { openPetNameDialog } from '../pet-name';
 import { warmArtFiles } from '../pictures';
 import { openMicroStoryDialog } from '../story-modal';
+import { openWeeklyLeaderboardDialog } from '../weekly-leaderboard';
 import {
   drawBackdrop,
   drawBoard,
@@ -631,21 +633,25 @@ export class MenuScene extends Phaser.Scene {
   private showAudioPanel(): void {
     const c = ctx();
     const speech = c.platform.speech;
-    const pw = Math.min(viewW(this) - 32, 480);
-    const ph = 360;
+    const pw = Math.min(viewW(this) - 32, 500);
+    const ph = 428;
     const { layer, y0, cx } = this.openPanel(pw, ph, '声音与发音设置');
 
     let musicBtn: Phaser.GameObjects.Container | undefined;
     let sfxBtn: Phaser.GameObjects.Container | undefined;
+    let usBtn: Phaser.GameObjects.Container | undefined;
+    let ukBtn: Phaser.GameObjects.Container | undefined;
     const renderSwitches = () => {
       musicBtn?.destroy();
       sfxBtn?.destroy();
+      usBtn?.destroy();
+      ukBtn?.destroy();
       musicBtn = makeButton(
         this,
         cx - 104,
-        y0 + 114,
+        y0 + 112,
         186,
-        54,
+        52,
         c.platform.music.muted ? '背景音乐：关' : '背景音乐：开',
         () => {
           c.setMusicMuted(!c.platform.music.muted);
@@ -656,9 +662,9 @@ export class MenuScene extends Phaser.Scene {
       sfxBtn = makeButton(
         this,
         cx + 104,
-        y0 + 114,
+        y0 + 112,
         186,
-        54,
+        52,
         c.platform.sfx.muted ? '按键音效：关' : '按键音效：开',
         () => {
           c.setSfxMuted(!c.platform.sfx.muted);
@@ -666,12 +672,40 @@ export class MenuScene extends Phaser.Scene {
         },
         { fill: c.platform.sfx.muted ? 0xe6dccb : 0xd8f5d9, textColor: PALETTE.ink, fontSize: 19 },
       );
-      layer.add([musicBtn, sfxBtn]);
+      usBtn = makeButton(
+        this,
+        cx - 104,
+        y0 + 178,
+        186,
+        50,
+        c.accent === 'us' ? '✓ 🇺🇸 美音 (真人)' : '🇺🇸 美音 (真人)',
+        () => {
+          c.setAccent('us');
+          c.platform.speech.say('water', { interrupt: true });
+          renderSwitches();
+        },
+        { fill: c.accent === 'us' ? PALETTE.carrot : 0xf4ecda, textColor: c.accent === 'us' ? PALETTE.white : PALETTE.ink, fontSize: 18 },
+      );
+      ukBtn = makeButton(
+        this,
+        cx + 104,
+        y0 + 178,
+        186,
+        50,
+        c.accent === 'uk' ? '✓ 🇬🇧 英音 (UK)' : '🇬🇧 英音 (UK)',
+        () => {
+          c.setAccent('uk');
+          c.platform.speech.say('water', { interrupt: true });
+          renderSwitches();
+        },
+        { fill: c.accent === 'uk' ? 0x2563eb : 0xf4ecda, textColor: c.accent === 'uk' ? PALETTE.white : PALETTE.ink, fontSize: 18 },
+      );
+      layer.add([musicBtn, sfxBtn, usBtn, ukBtn]);
     };
     renderSwitches();
 
     const tip = this.add
-      .text(cx, y0 + 244, '点击上方按钮试听单词发音，确认手机未静音', textStyle(16, PALETTE.inkSoft, undefined, { wordWrap: { width: pw - 48 }, align: 'center' }))
+      .text(cx, y0 + 308, '支持美音/英音一键切换，点击上方试听确认发音正常', textStyle(16, PALETTE.inkSoft, undefined, { wordWrap: { width: pw - 48 }, align: 'center' }))
       .setOrigin(0.5);
     layer.add(tip);
 
@@ -679,8 +713,8 @@ export class MenuScene extends Phaser.Scene {
       makeButton(
         this,
         cx,
-        y0 + 186,
-        240,
+        y0 + 248,
+        250,
         52,
         '🔊 试听发音（apple）',
         () => {
@@ -688,7 +722,7 @@ export class MenuScene extends Phaser.Scene {
           if (speech.test) {
             speech.test('apple', (ok, detail) => {
               if (!tip.active) return;
-              if (ok) tip.setColor('#2fa866').setText('朗读正常！如听不到请调大音量并关闭手机侧边静音键。');
+              if (ok) tip.setColor('#2fa866').setText(`朗读正常（${detail}）`);
               else tip.setColor('#e0484d').setText(`未能朗读（${detail}），请再点一次；游戏内会自动显示文字。`);
             });
           } else {
@@ -706,8 +740,8 @@ export class MenuScene extends Phaser.Scene {
   private showMoreModes(limitOver: boolean): void {
     const engine = ctx().engine;
     const portrait = isPortrait(this);
-    const pw = Math.min(viewW(this) - 24, portrait ? 650 : 820);
-    const ph = portrait ? 710 : 530;
+    const pw = Math.min(viewW(this) - 24, portrait ? 660 : 900);
+    const ph = Math.min(viewH(this) - 24, portrait ? 820 : 640);
     const { layer, x0, y0, cx } = this.openPanel(pw, ph, '特训与挑战中心');
 
     const towers = defenseTowers(engine);
@@ -720,7 +754,7 @@ export class MenuScene extends Phaser.Scene {
     const modes: { title: string; desc: string; fill: number; icon: IconName; onClick: () => void }[] = [
       {
         title: '无尽守卫远征',
-        desc: '轻肉鸽模式：每波 3 选 1 战术祝福，打造最强流派',
+        desc: '12 大遗物 × 4 大流派羁绊（雷霆/极寒/圣光/奥术）',
         fill: 0xfff0d4,
         icon: 'fire',
         onClick: () => {
@@ -731,6 +765,23 @@ export class MenuScene extends Phaser.Scene {
           }
           const lvl = buildExpeditionLevel(engine);
           this.scene.start('battle', { levelId: lvl.id });
+        },
+      },
+      {
+        title: '🏆 每周同种子榜',
+        desc: '全网同词序同遗物种子远征，冲击本周守卫排行榜',
+        fill: 0xfef3c7,
+        icon: 'crown',
+        onClick: () => {
+          layer.destroy();
+          openWeeklyLeaderboardDialog((week) => {
+            if (limitOver) {
+              this.showRest();
+              return;
+            }
+            const built = buildWeeklyLevel(week);
+            this.scene.start('battle', { levelId: built.level.id, seed: built.seed });
+          });
         },
       },
       {
@@ -789,14 +840,38 @@ export class MenuScene extends Phaser.Scene {
           openMicroStoryDialog(ids);
         },
       },
+      {
+        title: '60 秒极速配对',
+        desc: '英中连连看狂飙连击，清盘奖励 +3 秒与狂热倍率',
+        fill: 0xe0f2fe,
+        icon: 'bolt',
+        onClick: () => {
+          layer.destroy();
+          if (limitOver) {
+            this.showRest();
+            return;
+          }
+          this.scene.start('speed-match');
+        },
+      },
+      {
+        title: '词块拼句工坊',
+        desc: '用高频真题例句按意群词块拼句，听整句炼语感',
+        fill: 0xecfccb,
+        icon: 'pencil',
+        onClick: () => {
+          layer.destroy();
+          this.scene.start('sentence-builder');
+        },
+      },
     ];
 
     const cols = 2;
-    const gapX = 14;
-    const gapY = 12;
+    const gapX = 12;
+    const gapY = 9;
     const cw = (pw - 44 - gapX) / cols;
-    const ch = portrait ? 160 : 114;
-    const startY = y0 + 100;
+    const ch = portrait ? 114 : 84;
+    const startY = y0 + 94;
 
     modes.forEach((m, i) => {
       const col = i % cols;
@@ -1238,11 +1313,10 @@ export class MenuScene extends Phaser.Scene {
     if (canClaim) {
       this.tweens.add({ targets: dailyBtn, scale: 1.06, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-    makeButton(this, cx, y, bw, bh, rank.title, () => this.showRank(), {
+    makeButton(this, cx, y, bw, bh, `🏰 ${rank.title}`, () => this.showRank(), {
       fill: 0xfff6e5,
       textColor: PALETTE.ink,
       fontSize: 19,
-      icon: 'castle',
     });
     makeButton(this, cx + bw + gap, y, bw, bh, `装扮 ${outfits}/${OUTFITS.length}`, () => this.showOutfits(), {
       fill: 0xfff6e5,
@@ -1464,7 +1538,13 @@ export class MenuScene extends Phaser.Scene {
         )
         .setOrigin(0.5),
     );
-    layer.add(makeButton(this, cx, y0 + 500 - 40, 140, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
+    layer.add(
+      makeButton(this, cx - 88, y0 + 500 - 40, 166, 48, '🏰 建设城堡', () => {
+        layer.destroy();
+        this.scene.start('castle');
+      }, { fill: PALETTE.good, fontSize: 20 }),
+    );
+    layer.add(makeButton(this, cx + 88, y0 + 500 - 40, 140, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
   }
 
   private showOutfits(): void {

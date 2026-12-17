@@ -1,8 +1,10 @@
 import { Battle } from './battle/battle';
 import type { LevelDef } from './content/levels';
 import { pictureGroup, wordById, wordVisualGroup } from './content/words';
+import { pickTieredCandidate } from './learning/distractors';
 import type { LearningEngine } from './learning/engine';
-import { defenseTowers, petPerk, petState } from './rewards';
+import { castlePassives } from './castle-builder';
+import { petPerk, petState } from './rewards';
 import { shuffle, type Rng } from './rng';
 
 const MAX_REVIEW_EXTRAS = 4;
@@ -28,7 +30,8 @@ export function createBattleSession(
 ): Battle {
   const pet = petState(engine);
   const perk = petPerk(pet?.stage ?? 0, pet?.kind);
-  const towers = defenseTowers(engine);
+  const cp = castlePassives(engine);
+  const towers = { frost: cp.frost, beacon: cp.beacon, crystal: cp.crystal };
   const onceQueue = level.eachOnce ? shuffle([...level.wordIds], rng) : null;
   const skill = level.mode === 'spell' ? 'spell' : 'recognize';
 
@@ -76,12 +79,25 @@ export function createBattleSession(
         const picked = engine.pick(due, skill, now(), rng, onScreen, recent);
         if (picked) return picked;
       }
-      return engine.pick(pool.filter(ok), skill, now(), rng, onScreen, recent);
+      const avail = pool.filter(ok);
+      // 阶梯形近干扰项：看中文/例句选英文关按掌握度自动调优形近词比例
+      if (level.mode === 'reverse' && onScreen.size > 0 && rng() < 0.65) {
+        const tiered = pickTieredCandidate(
+          avail.filter((id) => !recent.includes(id)),
+          onScreen,
+          engine,
+          skill,
+          rng,
+          true,
+        );
+        if (tiered) return tiered;
+      }
+      return engine.pick(avail, skill, now(), rng, onScreen, recent);
     },
     canSpawn: (wordId, onScreen) => makeConflictFilter(onScreen)(wordId),
     onAnswer: (wordId, sk, outcome, reactSec) => engine.record(wordId, sk, outcome, now(), reactSec),
-    shield: (opts.shield ?? 0) + perk.bonusShield,
-    startEnergy: perk.energy,
+    shield: (opts.shield ?? 0) + perk.bonusShield + cp.extraShield,
+    startEnergy: perk.energy + cp.extraEnergy,
     freezeBonus: perk.freeze,
     scoreBoost: perk.scoreBoost,
     extraSpellChance: perk.extraSpellChance,

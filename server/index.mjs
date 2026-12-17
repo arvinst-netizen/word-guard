@@ -10,10 +10,12 @@ const MAX_BODY = 2 * 1024 * 1024; // 2 MB
 
 const SYNC_DIR = path.join(DATA_DIR, 'sync');
 const SHARE_DIR = path.join(DATA_DIR, 'shares');
+const LEADERBOARD_DIR = path.join(DATA_DIR, 'leaderboards');
 const TELEMETRY_FILE = path.join(DATA_DIR, 'telemetry.ndjson');
 
 await fs.mkdir(SYNC_DIR, { recursive: true });
 await fs.mkdir(SHARE_DIR, { recursive: true });
+await fs.mkdir(LEADERBOARD_DIR, { recursive: true });
 
 const safeKey = (s) => String(s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
 
@@ -301,7 +303,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (p === '/api/health' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, version: '4.2', uptimeSec: Math.round(process.uptime()) });
+      return sendJson(res, 200, { ok: true, version: '5.0', uptimeSec: Math.round(process.uptime()) });
     }
 
     if (p === '/api/admin' && req.method === 'GET') {
@@ -364,6 +366,43 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // Weekly Seeded Leaderboard: GET / POST /api/leaderboard/:week
+    const lbMatch = p.match(/^\/api\/leaderboard\/(\d{4}-W\d{2})$/);
+    if (lbMatch) {
+      const week = lbMatch[1];
+      const file = path.join(LEADERBOARD_DIR, `${week}.json`);
+      const loadBoard = async () => {
+        try {
+          const arr = JSON.parse(await fs.readFile(file, 'utf8'));
+          return Array.isArray(arr) ? arr : [];
+        } catch {
+          return [];
+        }
+      };
+      if (req.method === 'GET') {
+        return sendJson(res, 200, { ok: true, week, entries: await loadBoard() });
+      }
+      if (req.method === 'POST') {
+        const raw = await readBody(req);
+        const body = JSON.parse(raw);
+        const score = Math.max(0, Math.min(100_000, Math.round(Number(body?.score) || 0)));
+        const combo = Math.max(0, Math.min(200, Math.round(Number(body?.combo) || 0)));
+        const profileId = safeKey(body?.profileId || '') || crypto.randomBytes(4).toString('hex');
+        const name = String(body?.name || '小守卫').replace(/[<>&"'\\]/g, '').trim().slice(0, 16) || '小守卫';
+        const school = typeof body?.school === 'string' ? body.school.replace(/[<>&"'\\]/g, '').slice(0, 12) : undefined;
+        const list = await loadBoard();
+        const map = new Map(list.map((e) => [e.profileId, e]));
+        const prev = map.get(profileId);
+        if (!prev || score > prev.score) {
+          map.set(profileId, { profileId, name, score, combo, ...(school ? { school } : {}), at: Date.now() });
+        }
+        const sorted = [...map.values()].sort((a, b) => b.score - a.score || b.combo - a.combo).slice(0, 25);
+        await atomicWrite(file, JSON.stringify(sorted));
+        const rank = sorted.findIndex((e) => e.profileId === profileId) + 1;
+        return sendJson(res, 200, { ok: true, week, rank: rank || 1, entries: sorted });
+      }
+    }
+
     // Self-hosted Telemetry: POST /api/track
     if (p === '/api/track' && req.method === 'POST') {
       const raw = await readBody(req);
@@ -392,5 +431,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[word-guard-api] v4.2 listening on :${PORT}, dataDir=${DATA_DIR}`);
+  console.log(`[word-guard-api] v5.0 listening on :${PORT}, dataDir=${DATA_DIR}`);
 });

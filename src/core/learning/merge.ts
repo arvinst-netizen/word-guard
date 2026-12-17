@@ -151,5 +151,16 @@ export function mergeLearnerData(local: LearnerData, remote: LearnerData): Learn
       ? { freezeMilestone: Math.max(local.freezeMilestone ?? 0, remote.freezeMilestone ?? 0) }
       : {}),
     ...(goal ? { goal } : {}),
+    ...(local.castle || remote.castle
+      ? {
+          castle: (['keep', 'frost', 'beacon', 'crystal', 'garden'] as const).reduce<
+            Partial<Record<'keep' | 'frost' | 'beacon' | 'crystal' | 'garden', number>>
+          >((acc, k) => {
+            const v = Math.max(local.castle?.[k] ?? 0, remote.castle?.[k] ?? 0);
+            if (v > 0) acc[k] = v;
+            return acc;
+          }, {}),
+        }
+      : {}),
   };
 }

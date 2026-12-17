@@ -95,6 +95,7 @@ export interface LearnerData {
   frozenDays?: string[];
   freezeMilestone?: number;
   goal?: ParentGoalRecord;
+  castle?: Partial<Record<'keep' | 'frost' | 'beacon' | 'crystal' | 'garden', number>>;
 }
 
 const MINUTE = 60_000;
@@ -289,6 +290,17 @@ export function parseLearnerData(raw: string | null): LearnerData | null {
       createdAt: finiteNum(goal.createdAt),
       ...(goal.claimed === true ? { claimed: true } : {}),
     };
+  }
+
+  const castle = d.castle as Record<string, unknown> | undefined;
+  if (castle && typeof castle === 'object') {
+    const cleanCastle: Partial<Record<'keep' | 'frost' | 'beacon' | 'crystal' | 'garden', number>> = {};
+    for (const k of ['keep', 'frost', 'beacon', 'crystal', 'garden'] as const) {
+      if (typeof castle[k] === 'number' && Number.isFinite(castle[k])) {
+        cleanCastle[k] = clampInt(castle[k], 0, k === 'keep' ? 5 : 3);
+      }
+    }
+    if (Object.keys(cleanCastle).length > 0) out.castle = cleanCastle;
   }
 
   return out;

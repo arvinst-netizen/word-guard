@@ -18,7 +18,7 @@ import {
   isUnitUnlocked,
   reviewCandidateCount,
 } from '../../core/progress';
-import { isUnitCompleted, wordCardState } from '../../core/rewards';
+import { isUnitCompleted, petState, wordCardState } from '../../core/rewards';
 import { wordById } from '../../core/content/words';
 import { track } from '../analytics';
 import { ctx } from '../context';
@@ -34,7 +34,16 @@ import {
   viewW,
 } from '../theme';
 import { makeIcon } from '../ui/icons';
+import { PetView } from '../ui/pet';
 import { drawStar, makeButton } from '../ui/widgets';
+
+const MAP_BIOMES = [
+  { name: '🌿 晨光草坪', bg: 0x8bd674, hill: 0x71c15d, accent: 0xfef08a, road: 0xf3d7a4 },
+  { name: '🌲 翡翠林地', bg: 0x62b97e, hill: 0x489c66, accent: 0x86efac, road: 0xe6d2a4 },
+  { name: '🌊 蔚蓝海湾', bg: 0x6ec3e8, hill: 0x4aa8d4, accent: 0xe0f2fe, road: 0xfde6b8 },
+  { name: '🏜️ 琥珀沙丘', bg: 0xe8c37d, hill: 0xd9a85b, accent: 0xfef3c7, road: 0xfff0d4 },
+  { name: '✨ 星光山巅', bg: 0x475587, hill: 0x33416e, accent: 0xc4b5fd, road: 0xe2d9f3 },
+] as const;
 
 const ROUTE_KEY = 'levels:route';
 const CHAPTER_KEY = (route: RouteId) => `levels:chapter:${route}`;
@@ -151,10 +160,16 @@ export class LevelsScene extends Phaser.Scene {
       disabled: chIdx === chapters.length - 1,
     });
 
+    const biome = MAP_BIOMES[chIdx % MAP_BIOMES.length];
+    const chapStars = chapter.units.reduce(
+      (sum, u) => sum + unitLevels(chapter.course, u).reduce((s, l) => s + engine.levelStars(l.id), 0),
+      0,
+    );
+    const chapMaxStars = chapter.units.reduce((sum, u) => sum + unitLevels(chapter.course, u).length * 3, 0);
     const sub =
       route === 'shanghai' && course.edition === 'old'
-        ? '旧版牛津教材的单元，新版词表到了会更新'
-        : `第 ${chIdx + 1} / ${chapters.length} 页`;
+        ? `${biome.name} · ⭐ ${chapStars}/${chapMaxStars}（旧版牛津）`
+        : `${biome.name} · 第 ${chIdx + 1}/${chapters.length} 区域 · ⭐ ${chapStars}/${chapMaxStars}`;
     this.add.text(W / 2, headY + 34, sub, textStyle(16, PALETTE.inkSoft)).setOrigin(0.5);
 
     makeButton(
@@ -168,7 +183,7 @@ export class LevelsScene extends Phaser.Scene {
       { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 21 },
     );
 
-    this.drawChapter(chapter, headY + 64);
+    this.drawChapter(chapter, headY + 64, chIdx);
     if (reviewLvl) this.maybePromptReview(reviewLvl.id, dueCount);
     if (route === 'cambridge' && !engine.data.placement) {
       this.add
@@ -358,20 +373,49 @@ export class LevelsScene extends Phaser.Scene {
     layer.add(makeButton(this, W / 2, H / 2 + ph / 2 - 6, 140, 48, '关闭', close, { fill: PALETTE.carrot, fontSize: 22 }));
   }
 
-  private drawChapter(chapter: ChapterDef, topY: number): void {
+  private drawChapter(chapter: ChapterDef, topY: number, chIdx = 0): void {
     const W = viewW(this);
     const H = viewH(this);
     const portrait = isPortrait(this);
     const engine = ctx().engine;
     const n = chapter.units.length;
     const botY = H - (engine.data.placement || chapter.route === 'shanghai' ? 20 : 58);
+    const biome = MAP_BIOMES[chIdx % MAP_BIOMES.length];
 
     const bg = this.add.graphics();
-    bg.fillStyle(PALETTE.grassA, 0.55);
+    bg.fillStyle(biome.bg, 0.72);
     bg.fillRoundedRect(12, topY, W - 24, botY - topY, 26);
-    bg.fillStyle(PALETTE.grassB, 0.35);
-    for (let i = 0; i < 7; i++) {
-      bg.fillEllipse(60 + ((i * 197) % (W - 120)), topY + 40 + ((i * 131) % Math.max(60, botY - topY - 80)), 120, 34);
+    bg.lineStyle(4, PALETTE.ink, 0.25);
+    bg.strokeRoundedRect(12, topY, W - 24, botY - topY, 26);
+
+    // 冒险大地图地貌装饰：丘陵/林木/海浪/沙丘/星辰
+    bg.fillStyle(biome.hill, 0.48);
+    for (let i = 0; i < 8; i++) {
+      const hx = 64 + ((i * 197 + chIdx * 53) % Math.max(80, W - 128));
+      const hy = topY + 46 + ((i * 131 + chIdx * 37) % Math.max(60, botY - topY - 90));
+      bg.fillEllipse(hx, hy, 136, 40);
+    }
+    const biomeIdx = chIdx % MAP_BIOMES.length;
+    for (let i = 0; i < 6; i++) {
+      const dx = 48 + ((i * 223 + chIdx * 71) % Math.max(80, W - 96));
+      const dy = topY + 40 + ((i * 149 + chIdx * 29) % Math.max(60, botY - topY - 80));
+      if (biomeIdx === 1) {
+        // 松树
+        bg.fillStyle(0x2d6a4f, 0.45);
+        bg.fillTriangle(dx, dy - 22, dx - 16, dy + 8, dx + 16, dy + 8);
+      } else if (biomeIdx === 2) {
+        // 海浪纹
+        bg.lineStyle(3, biome.accent, 0.65);
+        bg.lineBetween(dx - 24, dy, dx + 24, dy);
+      } else if (biomeIdx === 4) {
+        // 星空星点
+        bg.fillStyle(biome.accent, 0.75);
+        bg.fillCircle(dx, dy, 4);
+      } else {
+        // 花朵/沙丘高光
+        bg.fillStyle(biome.accent, 0.55);
+        bg.fillCircle(dx, dy, 6);
+      }
     }
 
     const pts: { x: number; y: number }[] = [];
@@ -407,7 +451,7 @@ export class LevelsScene extends Phaser.Scene {
       const dots = Math.max(4, Math.round(Math.hypot(p2.x - p1.x, p2.y - p1.y) / 22));
       for (let j = 1; j < dots; j++) {
         const t = j / dots;
-        pathG.fillStyle(open ? 0xf3d7a4 : 0xffffff, open ? 1 : 0.7);
+        pathG.fillStyle(open ? biome.road : 0xffffff, open ? 1 : 0.65);
         pathG.fillCircle(p1.x + (p2.x - p1.x) * t, p1.y + (p2.y - p1.y) * t, open ? 8 : 5);
       }
     }
@@ -416,6 +460,16 @@ export class LevelsScene extends Phaser.Scene {
     chapter.units.forEach((u, i) => {
       this.makeNode(chapter.course, u, pts[i].x, pts[i].y, states[i].open, states[i].done, i === activeIdx, portrait);
     });
+
+    // 在当前探索节点旁放置小伙伴实景头像
+    const pet = petState(engine);
+    if (pet && activeIdx >= 0 && pts[activeIdx]) {
+      const ap = pts[activeIdx];
+      const px = ap.x > W * 0.68 ? ap.x - 76 : ap.x + 76;
+      const pv = new PetView(this, px, ap.y + 18, pet.kind, pet.stage, 0.48, { outfit: pet.outfit });
+      pv.setDepth(25);
+      this.tweens.add({ targets: pv, y: ap.y + 10, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
   }
 
   private makeNode(

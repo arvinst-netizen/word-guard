@@ -35,8 +35,27 @@ export class MonsterView extends Phaser.GameObjects.Container {
     super(scene, x, y);
     this.monsterId = monsterId;
     const isGold = variant === 'gold';
-    const bodyColor = isGold ? 0xffd84a : PALETTE.monster[kind % PALETTE.monster.length];
-    const darkColor = isGold ? 0xe0a41c : PALETTE.monsterDark[kind % PALETTE.monsterDark.length];
+    const isBomb = variant === 'bomb';
+    const isGhost = variant === 'ghost';
+    const isSummoner = variant === 'summoner';
+    const bodyColor = isGold
+      ? 0xffd84a
+      : isBomb
+        ? 0x2d3340
+        : isGhost
+          ? 0xbfd7ff
+          : isSummoner
+            ? 0x7c3aed
+            : PALETTE.monster[kind % PALETTE.monster.length];
+    const darkColor = isGold
+      ? 0xe0a41c
+      : isBomb
+        ? 0x171b24
+        : isGhost
+          ? 0x89b4f8
+          : isSummoner
+            ? 0x4c1d95
+            : PALETTE.monsterDark[kind % PALETTE.monsterDark.length];
 
     this.ring = scene.add.graphics();
     this.add(this.ring);
@@ -191,6 +210,68 @@ export class MonsterView extends Phaser.GameObjects.Container {
     if (variant === 'fast') {
       const bolt = makeIcon(scene, 'bolt', 34, 2, 26);
       this.body_.add(bolt);
+    }
+
+    if (isBomb) {
+      // 燃烧导火索 + 爆破警示环
+      const fuse = scene.add.graphics();
+      fuse.lineStyle(5, PALETTE.ink, 1);
+      fuse.lineBetween(26, 8, 42, -6);
+      fuse.lineStyle(2.5, 0xd97706, 1);
+      fuse.lineBetween(26, 8, 42, -6);
+      fuse.lineStyle(3, 0xf97316, 0.85);
+      fuse.strokeCircle(0, 32, 46);
+      this.body_.add(fuse);
+      const spark = scene.add.star(44, -8, 5, 4, 11, 0xfef08a).setStrokeStyle(2, 0xef4444);
+      this.body_.add(spark);
+      scene.tweens.add({
+        targets: spark,
+        scale: 1.45,
+        angle: 90,
+        duration: 210,
+        yoyo: true,
+        repeat: -1,
+      });
+    }
+
+    if (isGhost) {
+      // 幽灵透明相位与冰蓝幽光
+      const wisp = scene.add.graphics();
+      wisp.fillStyle(0x67e8f9, 0.25);
+      wisp.fillEllipse(0, 34, 102, 84);
+      this.body_.addAt(wisp, 0);
+      scene.tweens.add({
+        targets: this.body_,
+        alpha: { from: 0.94, to: 0.48 },
+        duration: 820,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+
+    if (isSummoner) {
+      // 紫晶召唤法杖 + 旋转符文光圈
+      const staff = scene.add.graphics();
+      staff.lineStyle(5, PALETTE.ink, 1);
+      staff.lineBetween(-44, 58, -44, -4);
+      staff.lineStyle(2.5, 0xa855f7, 1);
+      staff.lineBetween(-44, 58, -44, -4);
+      staff.fillStyle(0xe879f9, 1);
+      staff.fillCircle(-44, -8, 9);
+      staff.lineStyle(2, PALETTE.ink, 1);
+      staff.strokeCircle(-44, -8, 9);
+      this.body_.add(staff);
+      const orb = scene.add.circle(-44, -8, 15, 0xc084fc, 0.35);
+      this.body_.add(orb);
+      scene.tweens.add({
+        targets: orb,
+        scale: 1.4,
+        alpha: 0.1,
+        duration: 540,
+        yoyo: true,
+        repeat: -1,
+      });
     }
 
     if (armored) {

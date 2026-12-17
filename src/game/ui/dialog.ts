@@ -101,6 +101,42 @@ export function openTextDialog(opts: DialogOptions): void {
   }
 }
 
+export function openCustomModal(opts: {
+  title: string;
+  render: (body: HTMLDivElement, close: () => void) => void;
+}): void {
+  if (dialogOpen) return;
+  dialogOpen = true;
+
+  const shade = document.createElement('div');
+  shade.style.cssText =
+    'position:fixed;inset:0;z-index:1000;background:rgba(58,40,24,.5);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;';
+
+  const box = document.createElement('div');
+  box.style.cssText =
+    'background:#fff4dc;border:4px solid #4a3426;border-radius:18px;max-width:540px;width:100%;max-height:90vh;display:flex;flex-direction:column;gap:10px;padding:18px;box-sizing:border-box;color:#4a3426;';
+
+  const title = document.createElement('div');
+  title.textContent = opts.title;
+  title.style.cssText = 'font-size:21px;font-weight:700;';
+  box.appendChild(title);
+
+  const body = document.createElement('div');
+  box.appendChild(body);
+  shade.appendChild(box);
+
+  const close = () => {
+    dialogOpen = false;
+    shade.remove();
+  };
+
+  for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click']) {
+    shade.addEventListener(ev, (e) => e.stopPropagation());
+  }
+  opts.render(body, close);
+  document.body.appendChild(shade);
+}
+
 export async function copyText(text: string, existingArea?: HTMLTextAreaElement): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);

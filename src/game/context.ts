@@ -1,5 +1,5 @@
 import { emptyLearnerData, LearningEngine, parseLearnerData } from '../core/learning/engine';
-import type { Platform } from '../platform/types';
+import type { Platform, SpeechAccent } from '../platform/types';
 import { scheduleCloudPush } from './cloud-sync';
 
 export interface ChildProfile {
@@ -21,6 +21,8 @@ export interface GameContext {
   deleteProfile(id: string): Promise<boolean>;
   setSfxMuted(muted: boolean): void;
   setMusicMuted(muted: boolean): void;
+  readonly accent: SpeechAccent;
+  setAccent(accent: SpeechAccent): void;
 }
 
 const LEGACY_LEARNER_KEY = 'learner-v1';
@@ -69,17 +71,20 @@ export async function initContext(platform: Platform): Promise<GameContext> {
 
   const engine = new LearningEngine(await loadProfileData(store.activeId));
 
+  let accent: SpeechAccent = 'us';
   try {
     const saved = JSON.parse((await platform.storage.get(SETTINGS_KEY)) ?? '{}');
     platform.sfx.muted = !!(saved.sfxMuted ?? saved.muted);
     platform.music.muted = !!saved.musicMuted;
+    if (saved.accent === 'uk' || saved.accent === 'us') accent = saved.accent;
   } catch {
     // ignore
   }
+  platform.speech.setAccent?.(accent);
   const saveSettings = () =>
     void platform.storage.set(
       SETTINGS_KEY,
-      JSON.stringify({ sfxMuted: platform.sfx.muted, musicMuted: platform.music.muted }),
+      JSON.stringify({ sfxMuted: platform.sfx.muted, musicMuted: platform.music.muted, accent }),
     );
 
   const getActive = () => store.list.find((p) => p.id === store.activeId) ?? store.list[0];
@@ -147,6 +152,14 @@ export async function initContext(platform: Platform): Promise<GameContext> {
     },
     setMusicMuted: (muted) => {
       platform.music.muted = muted;
+      saveSettings();
+    },
+    get accent() {
+      return accent;
+    },
+    setAccent: (next) => {
+      accent = next;
+      platform.speech.setAccent?.(next);
       saveSettings();
     },
   };

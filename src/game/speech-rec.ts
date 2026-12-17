@@ -99,6 +99,7 @@ export function stopSpeechRec(): void {
 export function listenForWord(
   expected: string,
   cb: {
+    lang?: string;
     onStart?: () => void;
     onResult: (ok: boolean, heard: string) => void;
     onError?: (msg: string) => void;
@@ -112,7 +113,7 @@ export function listenForWord(
   stopSpeechRec();
 
   const rec = new Ctor();
-  rec.lang = 'en-US';
+  rec.lang = cb.lang || 'en-US';
   rec.interimResults = false;
   rec.maxAlternatives = 5;
   rec.continuous = false;

@@ -5,6 +5,7 @@ import { getLevel, nextLevel, type LevelDef } from '../../core/content/levels';
 import { wordFamily } from '../../core/content/word-families';
 import { speakTexts, wordById } from '../../core/content/words';
 import { CHALLENGE_LEVEL_ID, isLevelUnlocked } from '../../core/progress';
+import { buildWeeklyLevel, isWeeklyLevelId, WEEKLY_LEVEL_PREFIX } from '../../core/weekly';
 import { encodeGhostShare, type SharedGhostPayload } from '../../core/share';
 import {
   CASTLE_NAMES,
@@ -25,6 +26,7 @@ import { openDictationReportModal } from '../report';
 import { openPetNameDialog } from '../pet-name';
 import { isSpeechRecSupported, listenForWord, stopSpeechRec } from '../speech-rec';
 import { openMicroStoryDialog } from '../story-modal';
+import { openWeeklyLeaderboardDialog, submitWeeklyScore } from '../weekly-leaderboard';
 import { copyText, isDialogOpen } from '../ui/dialog';
 import {
   drawBackdrop,
@@ -64,6 +66,7 @@ export interface ResultSceneData {
   seed?: number;
   ghost?: SharedGhostPayload;
   checkpoints?: number[];
+  schoolBadge?: string;
 }
 
 function uniqueStrings(arr: string[]): string[] {
@@ -243,6 +246,19 @@ export class ResultScene extends Phaser.Scene {
         '听写结果单',
         () => openDictationReportModal(level.title, d.answers),
         PALETTE.good,
+      ]);
+    }
+    if (isWeeklyLevelId(level.id)) {
+      const week = level.id.slice(WEEKLY_LEVEL_PREFIX.length);
+      void submitWeeklyScore(week, sc.total, sc.bestCombo, d.schoolBadge);
+      actions.push([
+        '🏆 本周排行榜',
+        () =>
+          openWeeklyLeaderboardDialog((w) => {
+            const built = buildWeeklyLevel(w);
+            this.scene.start('battle', { levelId: built.level.id, seed: built.seed });
+          }),
+        0xf59e0b,
       ]);
     }
     if (level.id === CHALLENGE_LEVEL_ID && d.seed) {
