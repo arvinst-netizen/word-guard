@@ -65,12 +65,15 @@ jobs:
         uses: actions/deploy-pages@v4
 
       - name: Purge Cloudflare HTML cache (optional)
-        if: ${{ secrets.CF_ZONE_ID != '' && secrets.CF_API_TOKEN != '' }}
         env:
           CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
-          curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" \
-            -H "Authorization: Bearer ${CF_API_TOKEN}" \
-            -H "Content-Type: application/json" \
-            --data '{"files":["https://playwordguard.com/","https://playwordguard.com/index.html","https://playwordguard.com/sw.js"]}' || true
+          if [ -n "$CF_ZONE_ID" ] && [ -n "$CF_API_TOKEN" ]; then
+            curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" \
+              -H "Authorization: Bearer ${CF_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data '{"files":["https://playwordguard.com/","https://playwordguard.com/index.html","https://playwordguard.com/sw.js"]}' || true
+          else
+            echo "CF_ZONE_ID / CF_API_TOKEN not configured; skipping Cloudflare purge."
+          fi
