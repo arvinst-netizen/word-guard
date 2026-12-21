@@ -349,6 +349,65 @@ export function petPerk(stage: number, kind?: number): PetPerk {
   return { energy, freeze, bonusShield: 0, scoreBoost: false, extraSpellChance: 0, text };
 }
 
+/** 解锁第 2 只助战小伙伴条件：主宠物已领养且成长至小不点（stage >= 2） */
+export function canAdoptSecondPet(engine: LearningEngine): boolean {
+  const main = petState(engine);
+  return !!main && main.stage >= 2 && !engine.data.secondPet;
+}
+
+export function secondPetState(engine: LearningEngine): PetState | null {
+  const sp = engine.data.secondPet;
+  if (!sp) return null;
+  const pts = Math.floor(petPoints(engine) * 0.6);
+  const stage = Math.max(1, petStageForPoints(pts));
+  const cur = PET_STAGES[stage];
+  const next = PET_STAGES[stage + 1];
+  return {
+    kind: sp.kind,
+    name: sp.name || PET_KINDS[sp.kind].name,
+    named: !!sp.name,
+    outfit: sp.outfit ?? -1,
+    stage,
+    title: cur.title,
+    points: pts,
+    toNext: next ? next.points - pts : 0,
+    progress: next ? (pts - cur.points) / (next.points - cur.points) : 1,
+    nextTitle: next ? next.title : null,
+  };
+}
+
+/** 融合主宠与第 2 只助战宠的战斗本领（双宠助战） */
+export function combinedPetPerk(engine: LearningEngine): PetPerk {
+  const main = petState(engine);
+  const base = petPerk(main?.stage ?? 0, main?.kind);
+  const sub = secondPetState(engine);
+  if (!sub) return base;
+  const extraParts: string[] = base.text ? [base.text] : [];
+  let bonusShield = base.bonusShield;
+  let scoreBoost = base.scoreBoost;
+  let extraSpellChance = base.extraSpellChance;
+  let freeze = base.freeze;
+  if (sub.kind === 0 && !scoreBoost) {
+    scoreBoost = true;
+    extraParts.push('助战小龙：技能 1.5× 狂热');
+  } else if (sub.kind === 1) {
+    bonusShield += 1;
+    extraParts.push('助战小狐：开局 +1 护盾');
+  } else if (sub.kind === 2) {
+    extraSpellChance += 1;
+    freeze += 1;
+    extraParts.push('助战猫头鹰：冰冻 +1s & 拼写 +1 机会');
+  }
+  return {
+    energy: base.energy,
+    freeze,
+    bonusShield,
+    scoreBoost,
+    extraSpellChance,
+    text: extraParts.join(' · '),
+  };
+}
+
 export interface DefenseTowers {
   frost: boolean;
   beacon: boolean;

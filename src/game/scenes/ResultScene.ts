@@ -6,6 +6,7 @@ import { wordFamily } from '../../core/content/word-families';
 import { speakTexts, wordById } from '../../core/content/words';
 import { CHALLENGE_LEVEL_ID, isLevelUnlocked } from '../../core/progress';
 import { buildWeeklyLevel, isWeeklyLevelId, WEEKLY_LEVEL_PREFIX } from '../../core/weekly';
+import { buildWorldBossLevel, calcWorldBossDamage, isWorldBossLevelId } from '../../core/world-boss';
 import { encodeGhostShare, type SharedGhostPayload } from '../../core/share';
 import {
   CASTLE_NAMES,
@@ -26,7 +27,9 @@ import { openDictationReportModal } from '../report';
 import { openPetNameDialog } from '../pet-name';
 import { isSpeechRecSupported, listenForWord, stopSpeechRec } from '../speech-rec';
 import { openMicroStoryDialog } from '../story-modal';
+import { getActiveClassRadar, openClassRadarDialog, reportClassRadar } from '../class-radar';
 import { openWeeklyLeaderboardDialog, submitWeeklyScore } from '../weekly-leaderboard';
+import { openWorldBossDialog, reportWorldBossHit } from '../world-boss';
 import { copyText, isDialogOpen } from '../ui/dialog';
 import {
   drawBackdrop,
@@ -242,11 +245,35 @@ export class ResultScene extends Phaser.Scene {
           ['复习错词再战', () => this.reviewThenRetry(level.id, wrongWords.slice(0, 5)), PALETTE.carrot],
         ];
     if (level.dictation && d.answers.length > 0) {
+      const radarId = getActiveClassRadar();
+      if (radarId) {
+        void reportClassRadar(radarId, d.answers);
+        actions.push([
+          '📊 班级错词雷达',
+          () => openClassRadarDialog(radarId, (lvlId) => this.scene.start('battle', { levelId: lvlId })),
+          0x15803d,
+        ]);
+      }
       actions.push([
         '听写结果单',
         () => openDictationReportModal(level.title, d.answers),
         PALETTE.good,
       ]);
+    }
+    if (isWorldBossLevelId(level.id)) {
+      const dmg = calcWorldBossDamage(sc.total, sc.bestCombo);
+      void reportWorldBossHit(dmg);
+      actions.push([
+        `🐉 全服战况 (-${dmg})`,
+        () =>
+          openWorldBossDialog(() => {
+            const built = buildWorldBossLevel(ctx().platform.now());
+            this.scene.start('battle', { levelId: built.level.id, seed: built.seed });
+          }),
+        0xe0484d,
+      ]);
+    } else if (win && sc.total > 0) {
+      void reportWorldBossHit(Math.max(40, Math.round(sc.total / 10)));
     }
     if (isWeeklyLevelId(level.id)) {
       const week = level.id.slice(WEEKLY_LEVEL_PREFIX.length);

@@ -8,10 +8,20 @@ on:
         default: full
         type: choice
         options: [sample, full]
-      voice:
-        description: '声音名字（full 模式用），例如 en-US-Chirp3-HD-Leda'
+      accent:
+        description: '口音目录：us 写 audio/，uk 写 audio/uk/（不覆盖美音）'
         required: false
-        default: en-US-Chirp3-HD-Leda
+        default: us
+        type: choice
+        options: [us, uk]
+      voice:
+        description: '声音名字（留空时 us 默认 en-US-Chirp3-HD-Leda，uk 默认 en-GB-Chirp3-HD-Aoede）'
+        required: false
+        default: ''
+      top_n:
+        description: '仅生成前 N 条高频词（0 = 全部；英音建议先填 1500 控制成本）'
+        required: false
+        default: '0'
       rate:
         description: '语速，1 是正常，0.9 稍慢'
         required: false
@@ -29,7 +39,9 @@ jobs:
         env:
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
           MODE: ${{ inputs.mode }}
+          ACCENT: ${{ inputs.accent }}
           VOICE: ${{ inputs.voice }}
+          TOP_N: ${{ inputs.top_n }}
           RATE: ${{ inputs.rate }}
         run: python3 tools/tts.py
       - name: 提交音频
@@ -39,6 +51,6 @@ jobs:
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
           git add audio
           git diff --cached --quiet && echo "没有变化" && exit 0
-          git commit -m "生成发音（${{ inputs.mode }} ${{ inputs.voice }}）"
+          git commit -m "生成发音（${{ inputs.accent }} ${{ inputs.mode }} ${{ inputs.voice || 'default' }}）"
           git pull --rebase
           git push

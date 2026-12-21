@@ -79,6 +79,16 @@ export interface ParentGoalRecord {
   claimed?: boolean;
 }
 
+export interface SprintPlanRecord {
+  title: string;
+  courseId: string;
+  unitStart: number;
+  unitEnd: number;
+  wordIds: string[];
+  createdAt: number;
+  examAt: number;
+}
+
 export interface LearnerData {
   version: 1;
   createdAt: number;
@@ -91,11 +101,15 @@ export interface LearnerData {
   limit?: TimeLimitSetting;
   school?: SchoolProgress;
   pet?: PetRecord;
+  secondPet?: PetRecord;
   freezes?: number;
   frozenDays?: string[];
   freezeMilestone?: number;
   goal?: ParentGoalRecord;
   castle?: Partial<Record<'keep' | 'frost' | 'beacon' | 'crystal' | 'garden', number>>;
+  castleSkin?: string;
+  sprint?: SprintPlanRecord;
+  bossBadges?: string[];
 }
 
 const MINUTE = 60_000;
@@ -301,6 +315,40 @@ export function parseLearnerData(raw: string | null): LearnerData | null {
       }
     }
     if (Object.keys(cleanCastle).length > 0) out.castle = cleanCastle;
+  }
+
+  if (typeof d.castleSkin === 'string' && /^[a-z0-9_-]{1,24}$/.test(d.castleSkin)) {
+    out.castleSkin = d.castleSkin;
+  }
+
+  const sp2 = d.secondPet as Record<string, unknown> | undefined;
+  if (sp2 && typeof sp2 === 'object') {
+    out.secondPet = { kind: clampInt(sp2.kind, 0, 2), at: finiteNum(sp2.at) };
+    if (typeof sp2.name === 'string' && sp2.name.trim()) out.secondPet.name = sanitizePetName(sp2.name);
+    if (typeof sp2.outfit === 'number' && Number.isFinite(sp2.outfit)) out.secondPet.outfit = clampInt(sp2.outfit, -1, 9);
+  }
+
+  const spr = d.sprint as Record<string, unknown> | undefined;
+  if (
+    spr &&
+    typeof spr === 'object' &&
+    typeof spr.courseId === 'string' &&
+    Array.isArray(spr.wordIds) &&
+    spr.wordIds.length > 0
+  ) {
+    out.sprint = {
+      title: String(spr.title || '考前冲刺').slice(0, 24),
+      courseId: spr.courseId.slice(0, 30),
+      unitStart: clampInt(spr.unitStart, 0, 999),
+      unitEnd: clampInt(spr.unitEnd, 0, 999),
+      wordIds: spr.wordIds.filter((x): x is string => typeof x === 'string').slice(0, 200),
+      createdAt: finiteNum(spr.createdAt),
+      examAt: finiteNum(spr.examAt),
+    };
+  }
+
+  if (Array.isArray(d.bossBadges)) {
+    out.bossBadges = d.bossBadges.filter((x): x is string => typeof x === 'string').slice(-30);
   }
 
   return out;

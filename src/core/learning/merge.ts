@@ -162,5 +162,20 @@ export function mergeLearnerData(local: LearnerData, remote: LearnerData): Learn
           }, {}),
         }
       : {}),
+    ...(local.castleSkin || remote.castleSkin ? { castleSkin: local.castleSkin ?? remote.castleSkin } : {}),
+    ...(local.secondPet || remote.secondPet ? { secondPet: local.secondPet ?? remote.secondPet } : {}),
+    ...(local.sprint || remote.sprint
+      ? {
+          sprint:
+            local.sprint && remote.sprint
+              ? local.sprint.createdAt >= remote.sprint.createdAt
+                ? { ...local.sprint }
+                : { ...remote.sprint }
+              : { ...(local.sprint ?? remote.sprint)! },
+        }
+      : {}),
+    ...(local.bossBadges?.length || remote.bossBadges?.length
+      ? { bossBadges: [...new Set([...(local.bossBadges ?? []), ...(remote.bossBadges ?? [])])].slice(-30) }
+      : {}),
   };
 }

@@ -260,6 +260,45 @@ export function buildExpeditionLevel(engine: LearningEngine): LevelDef {
   return lvl;
 }
 
+export const QUICK_3MIN_LEVEL_ID = 'quick-3min';
+
+/** 首页「⚡ 3 分钟速通」短平快 8 词局：优先抽今日到期词与近期薄弱词，适合上学前/睡前快速保连胜 */
+export function buildQuick3MinLevel(engine: LearningEngine, now: number): LevelDef {
+  const due = engine.dueWordIds('recognize', now);
+  const weak = engine
+    .seenWordIds()
+    .filter((id) => (engine.stat(id, 'recognize')?.missed ?? 0) > 0);
+  const seen = engine.seenWordIds();
+  const pool = [...new Set([...due, ...weak, ...seen])];
+  if (pool.length < 10) {
+    const starter = getCourse('yle-starters').units.flatMap((u) => u.words);
+    for (const w of starter) {
+      if (!pool.includes(w)) pool.push(w);
+      if (pool.length >= 16) break;
+    }
+  }
+  const diff = reviewDifficulty(engine);
+  const lvl: LevelDef = {
+    id: QUICK_3MIN_LEVEL_ID,
+    course: 'review',
+    chapter: 'review',
+    stage: 1,
+    theme: 'mixed',
+    title: '⚡ 今日 3 分钟速通',
+    tip: '8 只精选词快速守城，3 分钟完成今日打卡保连胜！',
+    mode: 'listen',
+    showText: false,
+    hearts: diff.hearts,
+    monsters: 8,
+    maxOnScreen: Math.min(3, diff.maxOnScreen),
+    crossSeconds: diff.crossSeconds,
+    spawnGap: [1.6, 2.4],
+    wordIds: pool.slice(0, 16),
+  };
+  registerTempLevel(lvl);
+  return lvl;
+}
+
 export function continueTarget(
   engine: LearningEngine,
   now: number,

@@ -2,9 +2,11 @@ import { customDictationLevel, parseCustomWordList } from '../core/content/level
 import { findWordByText } from '../core/content/words';
 import { encodeDictationShare } from '../core/share';
 import { track } from './analytics';
+import { openClassRadarDialog, setActiveClassRadar } from './class-radar';
 import { createShortShareLink } from './cloud-sync';
 import { ctx } from './context';
 import { copyText, isDialogOpen } from './ui/dialog';
+import { recognizeWordsFromImage } from './word-ocr';
 
 let open = false;
 
@@ -33,9 +35,25 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
     el(
       'div',
       'font-size:14px;color:#7a5a40;line-height:1.5;',
-      '直接粘贴老师发的单词清单（空格、换行、逗号分隔，或每行"英文 中文"），最多 30 个词。考完自动出听写成绩单！',
+      '粘贴老师发的单词清单，或直接拍照/选图自动识别黑板与单词表（纯本地识别不上传原图），最多 30 个词！',
     ),
   );
+
+  // 拍照 / 选图本地识词按钮
+  const ocrRow = el('div', 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;');
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.style.display = 'none';
+  const ocrBtn = el(
+    'button',
+    'font-size:14px;padding:7px 12px;border-radius:10px;border:2.5px solid #4a3426;cursor:pointer;background:#fef3c7;color:#4a3426;font-weight:700;',
+    '📷 拍照 / 选图识词',
+  );
+  ocrBtn.type = 'button';
+  ocrBtn.addEventListener('click', () => fileInput.click());
+  ocrRow.append(ocrBtn, fileInput, el('span', 'font-size:12px;color:#8a745d;', '支持黑板照片、作业截图、课本词表'));
+  box.appendChild(ocrRow);
 
   const textarea = el(
     'textarea',
@@ -92,6 +110,46 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
   };
   textarea.addEventListener('input', updatePreview);
 
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    ocrBtn.disabled = true;
+    preview.style.color = '#7a5a40';
+    try {
+      const words = await recognizeWordsFromImage(file, (msg) => {
+        preview.textContent = msg;
+      });
+      if (!words.length) {
+        preview.style.color = '#c0392b';
+        preview.textContent = '图片里未识别到清晰英文单词，请换更清晰的正面照片或手动粘贴';
+      } else {
+        textarea.value = words.join('\n');
+        updatePreview();
+        track('dictation_ocr', { words: words.length });
+      }
+    } catch {
+      preview.style.color = '#c0392b';
+      preview.textContent = '本地识词加载失败（请检查网络），可直接粘贴文字词单';
+    } finally {
+      ocrBtn.disabled = false;
+    }
+  });
+
+  let lastRadarId: string | null = null;
+  const radarBtn = el(
+    'button',
+    'display:none;font-size:14px;padding:8px 12px;border-radius:10px;border:2.5px solid #4a3426;cursor:pointer;background:#e6f7ed;color:#15803d;font-weight:700;',
+    '📊 查看本班错词雷达',
+  );
+  radarBtn.type = 'button';
+  radarBtn.addEventListener('click', () => {
+    if (!lastRadarId) return;
+    close();
+    openClassRadarDialog(lastRadarId, onStart);
+  });
+  ocrRow.appendChild(radarBtn);
+
   const btnRow = el('div', 'display:flex;gap:10px;justify-content:flex-end;margin-top:4px;');
   const close = () => {
     open = false;
@@ -118,10 +176,14 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
     preview.style.color = '#7a5a40';
     preview.textContent = '正在生成全班听写短链……';
     const url = await createShortShareLink('dict', token);
+    const shortId = url.match(/#s=([a-zA-Z0-9_-]+)/)?.[1] ?? token.slice(0, 12);
+    lastRadarId = shortId;
+    setActiveClassRadar(shortId);
+    radarBtn.style.display = 'inline-block';
     const ok = await copyText(url);
     preview.style.color = ok ? '#2fa866' : '#c0392b';
     preview.textContent = ok
-      ? `✅ 全班听写链接已复制（${parsed.length} 词）！直接发到微信班级群，点开即考`
+      ? `✅ 全班听写链接已复制（${parsed.length} 词）！发到班级群后可点上方「查看本班错词雷达」`
       : `请手动复制链接：${url}`;
     track('dictation_share', { words: parsed.length });
   });

@@ -4,8 +4,10 @@ import { customDictationLevel, getCourse, type RouteId } from '../../core/conten
 import { wordById, WORDS } from '../../core/content/words';
 import { addDailyBonus, claimParentGoal, limitStatus, makeParentQuiz, parentGoalProgress } from '../../core/parent';
 import { placementLabel } from '../../core/placement';
-import { buildChallengeLevel, buildExpeditionLevel, continueTarget, reviewCandidateCount } from '../../core/progress';
+import { buildChallengeLevel, buildExpeditionLevel, buildQuick3MinLevel, continueTarget, reviewCandidateCount } from '../../core/progress';
+import { buildSprintTodayLevel, sprintStatus } from '../../core/sprint-plan';
 import { buildWeeklyLevel } from '../../core/weekly';
+import { buildWorldBossLevel } from '../../core/world-boss';
 import {
   CASTLE_NAMES,
   castleTier,
@@ -28,14 +30,18 @@ import {
 } from '../../core/rewards';
 import { clearLocationShare, parseLocationShare, type SharedDictationPayload, type SharedGhostPayload } from '../../core/share';
 import { APP_VERSION, track } from '../analytics';
+import { setActiveClassRadar } from '../class-radar';
 import { openCloudSyncDialog, readCloudSyncConfig, resolveShortShare } from '../cloud-sync';
 import { ctx } from '../context';
 import { openCustomDictationDialog } from '../custom-dictation';
+import { maybeShowEnvTip } from '../env-tip';
 import { openFeedbackDialog } from '../feedback';
 import { openPetNameDialog } from '../pet-name';
 import { warmArtFiles } from '../pictures';
+import { openSprintPlanDialog } from '../sprint-modal';
 import { openMicroStoryDialog } from '../story-modal';
 import { openWeeklyLeaderboardDialog } from '../weekly-leaderboard';
+import { openWorldBossDialog } from '../world-boss';
 import {
   drawBackdrop,
   drawBoard,
@@ -139,6 +145,8 @@ export class MenuScene extends Phaser.Scene {
     this.makeParentGoalBanner(W / 2, portrait ? titleY + 114 : titleY + 94, portrait);
     this.makePet(W / 2, portrait ? H * 0.44 + 44 : 374, portrait);
     this.makeBadge(W / 2, portrait ? H * 0.53 : 426, portrait);
+    this.makeSprintBanner(W / 2, portrait ? 148 : 108, portrait);
+    maybeShowEnvTip();
 
     const seenCount = engine.seenWordIds().length;
     const placeLabel = engine.data.placement ? '重测水平' : '水平测试';
@@ -160,8 +168,10 @@ export class MenuScene extends Phaser.Scene {
               clearLocationShare();
               return;
             }
-            if (resolved.kind === 'dict') this.showIncomingDictation(resolved.payload);
-            else this.showIncomingGhost(resolved.payload);
+            if (resolved.kind === 'dict') {
+              setActiveClassRadar(incoming.id);
+              this.showIncomingDictation(resolved.payload);
+            } else this.showIncomingGhost(resolved.payload);
           });
         }
       });
@@ -737,24 +747,125 @@ export class MenuScene extends Phaser.Scene {
     layer.add(makeButton(this, cx, y0 + ph - 40, 140, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
   }
 
-  private showMoreModes(limitOver: boolean): void {
+  private makeSprintBanner(cx: number, y: number, portrait: boolean): void {
+    const st = sprintStatus(ctx().engine, ctx().platform.now());
+    if (!st || st.expired) return;
+    const bw = Math.min(viewW(this) - 36, portrait ? 560 : 520);
+    const bh = 40;
+    const c = this.add.container(cx, y).setDepth(32);
+    const bg = this.add.graphics();
+    bg.fillStyle(PALETTE.ink, 1);
+    bg.fillRoundedRect(-bw / 2 - 2, -bh / 2 - 2, bw + 4, bh + 4, 16);
+    bg.fillStyle(0xffedd5, 1);
+    bg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 14);
+    c.add(bg);
+    const lbl = this.add
+      .text(
+        0,
+        0,
+        `📅 ${st.plan.title} · 剩 ${st.daysLeft} 天 · 今日 ${st.todayQuota} 词 → 点此开冲`,
+        textStyle(16, PALETTE.carrotDark),
+      )
+      .setOrigin(0.5);
+    if (lbl.width > bw - 20) lbl.setScale((bw - 20) / lbl.width);
+    c.add(lbl);
+    c.setSize(bw, bh).setInteractive({ useHandCursor: true });
+    c.on('pointerup', () => {
+      const lvl = buildSprintTodayLevel(st);
+      this.scene.start('battle', { levelId: lvl.id });
+    });
+  }
+
+  private showMoreModes(limitOver: boolean, tab: 'play' | 'study' = 'play'): void {
     const engine = ctx().engine;
     const portrait = isPortrait(this);
     const pw = Math.min(viewW(this) - 24, portrait ? 660 : 900);
-    const ph = Math.min(viewH(this) - 24, portrait ? 820 : 640);
+    const ph = Math.min(viewH(this) - 24, portrait ? 780 : 580);
     const { layer, x0, y0, cx } = this.openPanel(pw, ph, '特训与挑战中心');
 
     const towers = defenseTowers(engine);
     layer.add(
       this.add
-        .text(cx, y0 + 74, `金卡防御工事：${towers.summary}`, textStyle(16, towers.count > 0 ? PALETTE.good : PALETTE.inkSoft))
+        .text(cx, y0 + 72, `金卡防御工事：${towers.summary}`, textStyle(15, towers.count > 0 ? PALETTE.good : PALETTE.inkSoft))
         .setOrigin(0.5),
     );
 
-    const modes: { title: string; desc: string; fill: number; icon: IconName; onClick: () => void }[] = [
+    // 两大分类切换标签：挑战与肉鸽 / 提分与护眼特训
+    layer.add(
+      makeButton(
+        this,
+        cx - 122,
+        y0 + 110,
+        228,
+        42,
+        '⚔️ 挑战与肉鸽 (7)',
+        () => {
+          layer.destroy();
+          this.showMoreModes(limitOver, 'play');
+        },
+        {
+          fill: tab === 'play' ? PALETTE.carrot : 0xf4ecda,
+          textColor: tab === 'play' ? PALETTE.white : PALETTE.ink,
+          fontSize: 18,
+        },
+      ),
+    );
+    layer.add(
+      makeButton(
+        this,
+        cx + 122,
+        y0 + 110,
+        228,
+        42,
+        '📚 提分与护眼特训 (7)',
+        () => {
+          layer.destroy();
+          this.showMoreModes(limitOver, 'study');
+        },
+        {
+          fill: tab === 'study' ? 0x2563eb : 0xf4ecda,
+          textColor: tab === 'study' ? PALETTE.white : PALETTE.ink,
+          fontSize: 18,
+        },
+      ),
+    );
+
+    const playModes: { title: string; desc: string; fill: number; icon: IconName; onClick: () => void }[] = [
+      {
+        title: '⚡ 3 分钟速通',
+        desc: '精选 8 词快节奏守城，上学前/睡前快速保连胜',
+        fill: 0xdcfce7,
+        icon: 'bolt',
+        onClick: () => {
+          layer.destroy();
+          if (limitOver) {
+            this.showRest();
+            return;
+          }
+          const lvl = buildQuick3MinLevel(engine, ctx().platform.now());
+          this.scene.start('battle', { levelId: lvl.id });
+        },
+      },
+      {
+        title: '🐉 全服世界 Boss',
+        desc: '全网共斗周末大魔王，实时削血赢取限定勋章',
+        fill: 0xfee2e2,
+        icon: 'fire',
+        onClick: () => {
+          layer.destroy();
+          openWorldBossDialog(() => {
+            if (limitOver) {
+              this.showRest();
+              return;
+            }
+            const built = buildWorldBossLevel(ctx().platform.now());
+            this.scene.start('battle', { levelId: built.level.id, seed: built.seed });
+          });
+        },
+      },
       {
         title: '无尽守卫远征',
-        desc: '12 大遗物 × 4 大流派羁绊（雷霆/极寒/圣光/奥术）',
+        desc: '12 大遗物 × 4 大流派羁绊 + 词族连携清屏技',
         fill: 0xfff0d4,
         icon: 'fire',
         onClick: () => {
@@ -769,7 +880,7 @@ export class MenuScene extends Phaser.Scene {
       },
       {
         title: '🏆 每周同种子榜',
-        desc: '全网同词序同遗物种子远征，冲击本周守卫排行榜',
+        desc: '全网同词序同遗物种子远征，冲击本周 Top 25',
         fill: 0xfef3c7,
         icon: 'crown',
         onClick: () => {
@@ -785,13 +896,17 @@ export class MenuScene extends Phaser.Scene {
         },
       },
       {
-        title: '粘贴词表听写',
-        desc: '贴老师词单秒开听写，可一键复制全班听写链接',
-        fill: 0xe8f3ff,
-        icon: 'pencil',
+        title: '60 秒极速配对',
+        desc: '英中连连看狂飙连击，清盘奖励 +3 秒与狂热倍率',
+        fill: 0xe0f2fe,
+        icon: 'bolt',
         onClick: () => {
           layer.destroy();
-          openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId }));
+          if (limitOver) {
+            this.showRest();
+            return;
+          }
+          this.scene.start('speed-match');
         },
       },
       {
@@ -819,6 +934,62 @@ export class MenuScene extends Phaser.Scene {
           this.scene.start('duel');
         },
       },
+    ];
+
+    const studyModes: { title: string; desc: string; fill: number; icon: IconName; onClick: () => void }[] = [
+      {
+        title: '📝 首字母填空战',
+        desc: '上海中考/KET 真题语境首字母填空，锤炼拼写实战',
+        fill: 0xffedd5,
+        icon: 'pencil',
+        onClick: () => {
+          layer.destroy();
+          this.scene.start('first-letter');
+        },
+      },
+      {
+        title: '🎧 护眼磨耳朵电台',
+        desc: '随车/睡前暗夜纯音频磨耳朵，大热区盲点不伤眼',
+        fill: 0xe0e7ff,
+        icon: 'star',
+        onClick: () => {
+          layer.destroy();
+          this.scene.start('audio-radio');
+        },
+      },
+      {
+        title: '📅 考前冲刺排期',
+        desc: '选定考试单元与天数，自动拆解每天 6 分钟任务',
+        fill: 0xfef3c7,
+        icon: 'tasks',
+        onClick: () => {
+          layer.destroy();
+          openSprintPlanDialog(
+            (lvlId) => this.scene.start('battle', { levelId: lvlId }),
+            () => this.scene.restart(),
+          );
+        },
+      },
+      {
+        title: '📷 粘贴/拍照听写',
+        desc: '支持黑板拍照识词、班级听写短链与共性错词雷达',
+        fill: 0xe8f3ff,
+        icon: 'pencil',
+        onClick: () => {
+          layer.destroy();
+          openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId }));
+        },
+      },
+      {
+        title: '🧩 词块拼句工坊',
+        desc: '用高频真题例句按意群词块拼句，听整句炼语感',
+        fill: 0xecfccb,
+        icon: 'pencil',
+        onClick: () => {
+          layer.destroy();
+          this.scene.start('sentence-builder');
+        },
+      },
       {
         title: '专项特训中心',
         desc: '形近词辨析 · 词性转换 · 高频词组 · 自然拼读',
@@ -840,38 +1011,16 @@ export class MenuScene extends Phaser.Scene {
           openMicroStoryDialog(ids);
         },
       },
-      {
-        title: '60 秒极速配对',
-        desc: '英中连连看狂飙连击，清盘奖励 +3 秒与狂热倍率',
-        fill: 0xe0f2fe,
-        icon: 'bolt',
-        onClick: () => {
-          layer.destroy();
-          if (limitOver) {
-            this.showRest();
-            return;
-          }
-          this.scene.start('speed-match');
-        },
-      },
-      {
-        title: '词块拼句工坊',
-        desc: '用高频真题例句按意群词块拼句，听整句炼语感',
-        fill: 0xecfccb,
-        icon: 'pencil',
-        onClick: () => {
-          layer.destroy();
-          this.scene.start('sentence-builder');
-        },
-      },
     ];
+
+    const modes = tab === 'play' ? playModes : studyModes;
 
     const cols = 2;
     const gapX = 12;
-    const gapY = 9;
+    const gapY = 10;
     const cw = (pw - 44 - gapX) / cols;
-    const ch = portrait ? 114 : 84;
-    const startY = y0 + 94;
+    const ch = portrait ? 132 : 90;
+    const startY = y0 + 144;
 
     modes.forEach((m, i) => {
       const col = i % cols;

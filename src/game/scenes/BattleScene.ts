@@ -1534,6 +1534,23 @@ export class BattleScene extends Phaser.Scene {
         }
         break;
       }
+      case 'familyResonance': {
+        sfx.play('record');
+        haptic([20, 20, 45]);
+        const { W, field } = this.L;
+        const ring = this.add.circle(W / 2, field.y + field.h * 0.48, 30).setStrokeStyle(9, 0xfbbf24, 0.95).setDepth(78);
+        this.tweens.add({ targets: ring, scale: 7, alpha: 0, duration: 480, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+        this.floatText(
+          W / 2,
+          field.y + field.h * 0.3,
+          `✨ 词族连携！${ev.words[0]} ↔ ${ev.words[1]} +${ev.bonus} 震退全场`,
+          0xd97706,
+          28,
+          1200,
+        );
+        this.refreshScore(true);
+        break;
+      }
       case 'finalWave': {
         sfx.play('streak', 1.35);
         haptic([35, 30, 50]);

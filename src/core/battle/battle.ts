@@ -4,6 +4,7 @@ import {
   type LevelDef,
   type LevelMode,
 } from '../content/levels';
+import { wordFamily } from '../content/word-families';
 import type { Outcome, Skill } from '../learning/engine';
 import { pickWeighted, shuffle, type Rng } from '../rng';
 import { FlowDirector, type FlowZone } from './director';
@@ -126,6 +127,7 @@ export type BattleEvent =
   | { type: 'armorBreak'; monsterId: number; wordId: string; gain: DefeatGain }
   | { type: 'bombBlast'; monsterId: number; knocked: number; clearedDecoyId?: number }
   | { type: 'summon'; summonerId: number; monster: MonsterState }
+  | { type: 'familyResonance'; words: [string, string]; bonus: number; knocked: number }
   | { type: 'finalWave' }
   | { type: 'bossMist'; monsterId: number }
   | { type: 'mistClear'; monsterId: number }
@@ -271,6 +273,7 @@ export class Battle {
   private nextSpawnAt = 1;
   private nextCallAt = 0;
   private recent: string[] = [];
+  private lastCleanWordId: string | null = null;
   private events: BattleEvent[] = [];
   private retries: RetryEntry[] = [];
   private decoyDry = false;
@@ -801,6 +804,28 @@ export class Battle {
       this.score += 80;
       this.events.push({ type: 'relicTrigger', relic: 'sanctuary', text: '🌟 圣愈回响 +0.5 心 +80 分' });
     }
+
+    // 词族连携技：连续干净击倒同词族词（或同首3字母词根）触发共振清屏击退
+    if (clean && this.lastCleanWordId && this.lastCleanWordId !== m.wordId) {
+      const prev = this.lastCleanWordId;
+      const inFam = wordFamily(prev).some((w) => w.id === m.wordId);
+      const sameRoot =
+        prev.length >= 4 &&
+        m.wordId.length >= 4 &&
+        prev.slice(0, 4).toLowerCase() === m.wordId.slice(0, 4).toLowerCase();
+      if (inFam || sameRoot) {
+        let knocked = 0;
+        for (const other of this.monsters) {
+          other.x = Math.min(0.98, other.x + 0.16);
+          knocked++;
+        }
+        const decoy = this.monsters.find((x) => x.decoy);
+        if (decoy) this.flee(decoy);
+        this.score += 120;
+        this.events.push({ type: 'familyResonance', words: [prev, m.wordId], bonus: 120, knocked });
+      }
+    }
+    this.lastCleanWordId = clean ? m.wordId : null;
 
     // 炸弹怪被精准击倒时触发范围爆破：震退全场小怪并清掉 1 只诱饵怪
     if (m.variant === 'bomb' && clean) {

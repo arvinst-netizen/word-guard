@@ -4,7 +4,7 @@ import { pictureGroup, wordById, wordVisualGroup } from './content/words';
 import { pickTieredCandidate } from './learning/distractors';
 import type { LearningEngine } from './learning/engine';
 import { castlePassives } from './castle-builder';
-import { petPerk, petState } from './rewards';
+import { combinedPetPerk } from './rewards';
 import { shuffle, type Rng } from './rng';
 
 const MAX_REVIEW_EXTRAS = 4;
@@ -28,8 +28,7 @@ export function createBattleSession(
   now: () => number,
   opts: { shield?: number } = {},
 ): Battle {
-  const pet = petState(engine);
-  const perk = petPerk(pet?.stage ?? 0, pet?.kind);
+  const perk = combinedPetPerk(engine);
   const cp = castlePassives(engine);
   const towers = { frost: cp.frost, beacon: cp.beacon, crystal: cp.crystal };
   const onceQueue = level.eachOnce ? shuffle([...level.wordIds], rng) : null;

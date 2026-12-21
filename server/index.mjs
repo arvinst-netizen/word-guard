@@ -11,11 +11,15 @@ const MAX_BODY = 2 * 1024 * 1024; // 2 MB
 const SYNC_DIR = path.join(DATA_DIR, 'sync');
 const SHARE_DIR = path.join(DATA_DIR, 'shares');
 const LEADERBOARD_DIR = path.join(DATA_DIR, 'leaderboards');
+const WORLD_BOSS_DIR = path.join(DATA_DIR, 'world-boss');
+const RADAR_DIR = path.join(DATA_DIR, 'class-radar');
 const TELEMETRY_FILE = path.join(DATA_DIR, 'telemetry.ndjson');
 
 await fs.mkdir(SYNC_DIR, { recursive: true });
 await fs.mkdir(SHARE_DIR, { recursive: true });
 await fs.mkdir(LEADERBOARD_DIR, { recursive: true });
+await fs.mkdir(WORLD_BOSS_DIR, { recursive: true });
+await fs.mkdir(RADAR_DIR, { recursive: true });
 
 const safeKey = (s) => String(s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
 
@@ -303,7 +307,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (p === '/api/health' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, version: '5.0', uptimeSec: Math.round(process.uptime()) });
+      return sendJson(res, 200, { ok: true, version: '6.0', uptimeSec: Math.round(process.uptime()) });
     }
 
     if (p === '/api/admin' && req.method === 'GET') {
@@ -403,6 +407,89 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // World Boss Raid: GET /api/world-boss, POST /api/world-boss/hit
+    if (p === '/api/world-boss' && req.method === 'GET') {
+      const week = safeKey(url.searchParams.get('week') || 'default') || 'default';
+      const file = path.join(WORLD_BOSS_DIR, `${week}.json`);
+      try {
+        const data = JSON.parse(await fs.readFile(file, 'utf8'));
+        return sendJson(res, 200, { ok: true, ...data });
+      } catch {
+        return sendJson(res, 200, { ok: true, week, hp: 50000, maxHp: 50000, hits: 0, topHeroes: [] });
+      }
+    }
+    if (p === '/api/world-boss/hit' && req.method === 'POST') {
+      const raw = await readBody(req);
+      const body = JSON.parse(raw);
+      const week = safeKey(body?.week || 'default') || 'default';
+      const maxHp = Math.max(1000, Math.min(500000, Number(body?.maxHp) || 50000));
+      const dmg = Math.max(10, Math.min(5000, Math.round(Number(body?.damage) || 0)));
+      const name = String(body?.name || '小守卫').replace(/[<>&"'\\]/g, '').trim().slice(0, 16) || '小守卫';
+      const pid = safeKey(body?.profileId || name) || 'anon';
+      const file = path.join(WORLD_BOSS_DIR, `${week}.json`);
+      let st = { week, hp: maxHp, maxHp, hits: 0, heroes: {} };
+      try {
+        st = { ...st, ...JSON.parse(await fs.readFile(file, 'utf8')) };
+      } catch {
+        // fresh boss
+      }
+      st.hp = Math.max(0, (Number(st.hp) || maxHp) - dmg);
+      st.hits = (Number(st.hits) || 0) + 1;
+      const prev = st.heroes[pid] || { name, damage: 0 };
+      st.heroes[pid] = { name, damage: (Number(prev.damage) || 0) + dmg };
+      const topHeroes = Object.values(st.heroes)
+        .sort((a, b) => b.damage - a.damage)
+        .slice(0, 10);
+      await atomicWrite(file, JSON.stringify({ ...st, topHeroes }));
+      return sendJson(res, 200, { ok: true, week, hp: st.hp, maxHp: st.maxHp, hits: st.hits, topHeroes });
+    }
+
+    // Class Dictation Weak-Word Radar (Privacy-Safe Aggregate): GET / POST /api/class-radar/:id
+    const radarMatch = p.match(/^\/api\/class-radar\/([a-zA-Z0-9_-]{3,24})$/);
+    if (radarMatch) {
+      const id = safeKey(radarMatch[1]);
+      const file = path.join(RADAR_DIR, `${id}.json`);
+      const loadRadar = async () => {
+        try {
+          return JSON.parse(await fs.readFile(file, 'utf8'));
+        } catch {
+          return { id, participants: 0, totalAcc: 0, misses: {} };
+        }
+      };
+      if (req.method === 'GET') {
+        const r = await loadRadar();
+        const avgAcc = r.participants > 0 ? Math.round((r.totalAcc / r.participants) * 100) : 0;
+        const topMissed = Object.entries(r.misses || {})
+          .sort((a, b) => Number(b[1]) - Number(a[1]))
+          .slice(0, 8)
+          .map(([word, count]) => ({ word, count: Number(count) }));
+        return sendJson(res, 200, { ok: true, id, participants: r.participants, avgAcc, topMissed });
+      }
+      if (req.method === 'POST') {
+        const raw = await readBody(req);
+        const body = JSON.parse(raw);
+        const acc = Math.max(0, Math.min(1, Number(body?.accuracy) || 0));
+        const missedWords = Array.isArray(body?.missedWords)
+          ? body.missedWords.filter((w) => typeof w === 'string').slice(0, 40)
+          : [];
+        const r = await loadRadar();
+        r.participants = (Number(r.participants) || 0) + 1;
+        r.totalAcc = (Number(r.totalAcc) || 0) + acc;
+        r.misses = r.misses || {};
+        for (const w of missedWords) {
+          const clean = String(w).toLowerCase().replace(/[^a-z '-]/g, '').slice(0, 24);
+          if (clean) r.misses[clean] = (Number(r.misses[clean]) || 0) + 1;
+        }
+        await atomicWrite(file, JSON.stringify(r));
+        const avgAcc = Math.round((r.totalAcc / r.participants) * 100);
+        const topMissed = Object.entries(r.misses)
+          .sort((a, b) => Number(b[1]) - Number(a[1]))
+          .slice(0, 8)
+          .map(([word, count]) => ({ word, count: Number(count) }));
+        return sendJson(res, 200, { ok: true, id, participants: r.participants, avgAcc, topMissed });
+      }
+    }
+
     // Self-hosted Telemetry: POST /api/track
     if (p === '/api/track' && req.method === 'POST') {
       const raw = await readBody(req);
@@ -431,5 +518,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[word-guard-api] v5.0 listening on :${PORT}, dataDir=${DATA_DIR}`);
+  console.log(`[word-guard-api] v6.0 listening on :${PORT}, dataDir=${DATA_DIR}`);
 });

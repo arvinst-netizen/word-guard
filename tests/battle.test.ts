@@ -5,10 +5,16 @@ import {
   castlePassives,
   upgradeBuilding,
 } from '../src/core/castle-builder';
+import { activeCastleSkin, CASTLE_SKINS, isCastleSkinUnlocked } from '../src/core/castle-skins';
 import { Battle, RELIC_DEFS, type BattleEvent } from '../src/core/battle/battle';
 import { FlowDirector } from '../src/core/battle/director';
 import { distractorTierForBox, orthographicSimilarity, pickTieredCandidate } from '../src/core/learning/distractors';
+import { buildAudioRadioPlaylist } from '../src/core/modes/audio-radio';
+import { buildFirstLetterQuestions, checkFirstLetterAnswer } from '../src/core/modes/first-letter';
+import { buildSprintTodayLevel, createSprintPlan, sprintStatus } from '../src/core/sprint-plan';
 import { buildWeeklyLevel, currentWeekKey, isWeeklyLevelId, weeklySeedFor } from '../src/core/weekly';
+import { buildWorldBossLevel, calcWorldBossDamage, isWorldBossLevelId, worldBossForWeek } from '../src/core/world-boss';
+import { extractEnglishWordsFromOcr } from '../src/game/word-ocr';
 import { buildMatchPool, SpeedMatchSession } from '../src/core/modes/speed-match';
 import { buildSentencePuzzles, chunkSentence, isSentenceSolved } from '../src/core/modes/sentence-builder';
 import { LEVELS, customDictationLevel, dictationLevel, getCourse, parseCustomWordList, type LevelDef } from '../src/core/content/levels';
@@ -22,13 +28,24 @@ import { applyPlacementAnswers, type PlacementAnswer } from '../src/core/placeme
 import {
   buildChallengeLevel,
   buildExpeditionLevel,
+  buildQuick3MinLevel,
   buildReviewLevel,
   buildWeakWordsLevel,
   reviewCandidateCount,
 } from '../src/core/progress';
 import { LearningEngine, emptyLearnerData, parseLearnerData } from '../src/core/learning/engine';
 import { mergeLearnerData } from '../src/core/learning/merge';
-import { defenseTowers, petPerk, petState, streakInfo, syncStreakFreeze, unlockedPetOutfits } from '../src/core/rewards';
+import {
+  canAdoptSecondPet,
+  combinedPetPerk,
+  defenseTowers,
+  petPerk,
+  petState,
+  secondPetState,
+  streakInfo,
+  syncStreakFreeze,
+  unlockedPetOutfits,
+} from '../src/core/rewards';
 import {
   decodeDictationShare,
   decodeGhostShare,
@@ -880,5 +897,93 @@ describe('v5.0 Phase 5: 动态心流 AI 导演与阶梯形近干扰项', () => {
       if (picked === 'car') nearHits++;
     }
     expect(nearHits).toBeGreaterThan(22);
+  });
+});
+
+describe('v6.0 全套 12 项升级核心单测', () => {
+  it('首字母填空：正确生成首字母掩码例句并兼容含/不含首字母输入', () => {
+    const engine = new LearningEngine(emptyLearnerData(NOW));
+    const qs = buildFirstLetterQuestions(engine, createRng(61), 8);
+    expect(qs.length).toBe(8);
+    const q = qs[0];
+    expect(q.sentenceMasked).toContain(q.firstLetter + '_');
+    expect(checkFirstLetterAnswer(q.answer, q)).toBe(true);
+    expect(checkFirstLetterAnswer(q.answer.slice(1), q)).toBe(true);
+    expect(checkFirstLetterAnswer('zzzzzz', q)).toBe(false);
+  });
+
+  it('考前 N 天冲刺排期：自动拆解每日配额与阶段，且持久化与多端合并无损', () => {
+    const engine = new LearningEngine(emptyLearnerData(NOW));
+    const plan = createSprintPlan('yle-starters', 0, 1, 5, '期中冲刺', NOW);
+    engine.data.sprint = plan;
+    const st = sprintStatus(engine, NOW);
+    expect(st).not.toBeNull();
+    expect(st!.daysLeft).toBe(5);
+    expect(st!.todayWords.length).toBeGreaterThan(0);
+    const lvl = buildSprintTodayLevel(st!);
+    expect(lvl.wordIds.length).toBe(st!.todayWords.length);
+
+    const parsed = parseLearnerData(engine.serialize());
+    expect(parsed?.sprint?.title).toBe('期中冲刺');
+    const merged = mergeLearnerData(emptyLearnerData(NOW), engine.data);
+    expect(merged.sprint?.courseId).toBe('yle-starters');
+  });
+
+  it('护眼磨耳朵歌单 & 3 分钟速通局均可对新用户无报错生成', () => {
+    const engine = new LearningEngine(emptyLearnerData(NOW));
+    const tracks = buildAudioRadioPlaylist(engine, NOW, createRng(62), 15);
+    expect(tracks.length).toBeGreaterThanOrEqual(10);
+    const q3 = buildQuick3MinLevel(engine, NOW);
+    expect(q3.monsters).toBe(8);
+    expect(q3.wordIds.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('周末世界 Boss、城堡主题皮肤、双宠助战与拍照 OCR 词表提取正常', () => {
+    const wb = buildWorldBossLevel(NOW);
+    expect(isWorldBossLevelId(wb.level.id)).toBe(true);
+    expect(wb.boss.id).toBe(worldBossForWeek(wb.week).id);
+    expect(calcWorldBossDamage(1200, 10)).toBe(450);
+
+    const engine = new LearningEngine(emptyLearnerData(NOW));
+    expect(CASTLE_SKINS.length).toBe(5);
+    expect(isCastleSkinUnlocked(engine, CASTLE_SKINS[0])).toBe(true);
+    expect(activeCastleSkin(engine).id).toBe('classic');
+
+    engine.data.pet = { kind: 0, at: NOW };
+    for (let i = 0; i < 32; i++) {
+      engine.data.words[`w${i}`] = { recognize: { box: 3, seen: 5, perfect: 5, missed: 0, lastSeen: NOW, due: NOW } };
+    }
+    expect(canAdoptSecondPet(engine)).toBe(true);
+    engine.data.secondPet = { kind: 1, at: NOW };
+    expect(secondPetState(engine)?.kind).toBe(1);
+    const perk = combinedPetPerk(engine);
+    expect(perk.bonusShield).toBeGreaterThanOrEqual(1);
+
+    const ocrWords = extractEnglishWordsFromOcr('Unit 1 Word List: apple, banana 123 hospital! museum??');
+    expect(ocrWords).toContain('apple');
+    expect(ocrWords).toContain('hospital');
+    expect(ocrWords).not.toContain('unit');
+  });
+
+  it('肉鸽词族连携技：连续击倒同词族单词触发 familyResonance 震退加分', () => {
+    const lvl = LEVELS.find((l) => l.mode === 'listen')!;
+    const { battle } = makeBattle(lvl, 63);
+    for (let t = 0; t < 20 && battle.monsters.length < 3; t += 0.05) battle.update(0.05);
+    const c1 = runUntilCall(battle);
+    const m1 = battle.monsters.find((m) => m.id === c1.monsterId)!;
+    m1.wordId = 'happy';
+    c1.wordId = 'happy';
+    battle.tapMonster(m1.id);
+    battle.drainEvents();
+
+    const c2 = runUntilCall(battle);
+    const m2 = battle.monsters.find((m) => m.id === c2.monsterId)!;
+    m2.wordId = 'happiness';
+    c2.wordId = 'happiness';
+    battle.tapMonster(m2.id);
+    const evs = battle.drainEvents();
+    const res = evs.find((e) => e.type === 'familyResonance');
+    expect(res).toBeDefined();
+    expect(res && res.type === 'familyResonance' && res.bonus).toBe(120);
   });
 });

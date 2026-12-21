@@ -9,7 +9,19 @@ import {
   upgradeBuilding,
   type CastleBuildingId,
 } from '../../core/castle-builder';
-import { castleTier, petState, rankForXp } from '../../core/rewards';
+import {
+  activeCastleSkin,
+  CASTLE_SKINS,
+  isCastleSkinUnlocked,
+} from '../../core/castle-skins';
+import {
+  canAdoptSecondPet,
+  castleTier,
+  PET_KINDS,
+  petState,
+  rankForXp,
+  secondPetState,
+} from '../../core/rewards';
 import { track } from '../analytics';
 import { ctx } from '../context';
 import {
@@ -51,6 +63,11 @@ export class CastleScene extends Phaser.Scene {
       textColor: PALETTE.ink,
       fontSize: 20,
     });
+    makeButton(this, portrait ? 186 : 194, 44, 114, 44, '🎨 换皮肤', () => this.showSkinPicker(), {
+      fill: 0xfde68a,
+      textColor: PALETTE.ink,
+      fontSize: 17,
+    });
 
     this.add
       .text(W / 2, 42, '🏰 我的守卫城堡', textStyle(portrait ? 30 : 34, isTeenSkin() ? 0xf1f5f9 : PALETTE.ink))
@@ -88,16 +105,17 @@ export class CastleScene extends Phaser.Scene {
     const portrait = isPortrait(this);
 
     const groundY = portrait ? H * 0.45 : H * 0.47;
-    // 城堡庭院山坡与石板路
+    const skin = activeCastleSkin(engine);
+    // 城堡庭院山坡与石板路（随图鉴主题皮肤变色！）
     const g = this.add.graphics();
-    g.fillStyle(isTeenSkin() ? 0x1e293b : 0x7bc96f, 1);
+    g.fillStyle(isTeenSkin() && skin.id === 'classic' ? 0x1e293b : skin.hillA, 1);
     g.fillEllipse(W / 2, groundY + 110, W * 1.15, portrait ? 380 : 280);
-    g.fillStyle(isTeenSkin() ? 0x334155 : 0x99db7d, 1);
+    g.fillStyle(isTeenSkin() && skin.id === 'classic' ? 0x334155 : skin.hillB, 1);
     g.fillEllipse(W / 2, groundY + 75, W * 0.88, portrait ? 240 : 185);
     // 庭院中央石板路
-    g.fillStyle(0xe8dcc4, 0.9);
+    g.fillStyle(skin.pathFill, 0.92);
     g.fillEllipse(W / 2, groundY + 40, portrait ? 380 : 480, portrait ? 130 : 100);
-    g.lineStyle(3, 0xcab998, 0.9);
+    g.lineStyle(3, skin.pathStroke, 0.9);
     g.strokeEllipse(W / 2, groundY + 40, portrait ? 380 : 480, portrait ? 130 : 100);
     this.stageLayer.add(g);
 
@@ -259,7 +277,11 @@ export class CastleScene extends Phaser.Scene {
       }
       c.add(g);
       const pet = petState(ctx().engine);
-      if (pet) {
+      const sub = secondPetState(ctx().engine);
+      if (pet && sub) {
+        c.add(new PetView(this, -24, 18, pet.kind, pet.stage, 0.48, { outfit: pet.outfit }));
+        c.add(new PetView(this, 26, 20, sub.kind, sub.stage, 0.44, { outfit: sub.outfit }));
+      } else if (pet) {
         c.add(new PetView(this, 0, 18, pet.kind, pet.stage, 0.56, { outfit: pet.outfit }));
       } else {
         c.add(this.add.text(0, 0, '🌸', textStyle(34)).setOrigin(0.5));
@@ -347,11 +369,26 @@ export class CastleScene extends Phaser.Scene {
           ? `🔨 建造 (⭐${cost})`
           : `⬆️ 升级 (⭐${cost})`;
 
+    if (this.selected === 'garden' && canAdoptSecondPet(engine)) {
+      this.inspectorLayer.add(
+        makeButton(
+          this,
+          portrait ? W / 2 : x0 + pw - 362,
+          btnY,
+          portrait ? 240 : 200,
+          46,
+          '🥚 领养助战二宠',
+          () => this.showAdoptSecondPet(),
+          { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 18 },
+        ),
+      );
+    }
+
     this.inspectorLayer.add(
       makeButton(
         this,
         btnX,
-        btnY,
+        portrait && this.selected === 'garden' && canAdoptSecondPet(engine) ? btnY - 56 : btnY,
         portrait ? 260 : 210,
         56,
         btnLabel,
@@ -377,5 +414,106 @@ export class CastleScene extends Phaser.Scene {
         },
       ),
     );
+  }
+
+  private showSkinPicker(): void {
+    const engine = ctx().engine;
+    const cur = activeCastleSkin(engine);
+    const W = viewW(this);
+    const H = viewH(this);
+    const layer = this.add.container(0, 0).setDepth(200);
+    layer.add(this.add.rectangle(W / 2, H / 2, W, H, 0, 0.45).setInteractive());
+    const pw = Math.min(W - 28, 560);
+    const ph = 460;
+    const x0 = W / 2 - pw / 2;
+    const y0 = H / 2 - ph / 2;
+    const bg = this.add.graphics();
+    drawBoard(bg, x0, y0, pw, ph, 24);
+    layer.add(bg);
+    layer.add(this.add.text(W / 2, y0 + 40, '🎨 图鉴主题城堡皮肤', textStyle(28, PALETTE.ink)).setOrigin(0.5));
+    layer.add(
+      this.add.text(W / 2, y0 + 74, '点亮对应图鉴主题分册即可免费解锁限定城堡装扮！', textStyle(15, PALETTE.inkSoft)).setOrigin(0.5),
+    );
+
+    CASTLE_SKINS.forEach((skin, idx) => {
+      const unlocked = isCastleSkinUnlocked(engine, skin);
+      const active = cur.id === skin.id;
+      const ry = y0 + 124 + idx * 56;
+      layer.add(
+        makeButton(
+          this,
+          W / 2,
+          ry,
+          pw - 44,
+          48,
+          `${skin.emoji} ${skin.name} · ${active ? '✓ 使用中' : unlocked ? '点击切换' : skin.unlockDesc}`,
+          () => {
+            if (!unlocked) return;
+            engine.data.castleSkin = skin.id;
+            ctx().save();
+            ctx().platform.sfx.play('win');
+            layer.destroy();
+            this.renderAll();
+          },
+          {
+            fill: active ? PALETTE.carrot : unlocked ? PALETTE.white : 0xe5dcc9,
+            textColor: active ? PALETTE.white : unlocked ? PALETTE.ink : PALETTE.inkSoft,
+            fontSize: 17,
+            disabled: !unlocked,
+          },
+        ),
+      );
+    });
+
+    layer.add(makeButton(this, W / 2, y0 + ph - 36, 140, 46, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 20 }));
+  }
+
+  private showAdoptSecondPet(): void {
+    const engine = ctx().engine;
+    const mainKind = engine.data.pet?.kind ?? 0;
+    const W = viewW(this);
+    const H = viewH(this);
+    const layer = this.add.container(0, 0).setDepth(210);
+    layer.add(this.add.rectangle(W / 2, H / 2, W, H, 0, 0.48).setInteractive());
+    const pw = Math.min(W - 28, 560);
+    const ph = 360;
+    const x0 = W / 2 - pw / 2;
+    const y0 = H / 2 - ph / 2;
+    const bg = this.add.graphics();
+    drawBoard(bg, x0, y0, pw, ph, 24);
+    layer.add(bg);
+    layer.add(this.add.text(W / 2, y0 + 42, '🥚 领养第 2 只助战小伙伴', textStyle(28, PALETTE.ink)).setOrigin(0.5));
+    layer.add(
+      this.add.text(W / 2, y0 + 78, '双宠并肩出战，同时享受两只小伙伴的专属本领！', textStyle(16, PALETTE.inkSoft)).setOrigin(0.5),
+    );
+    const perks = ['助战：放技能 1.5× 得分狂热', '助战：开局自带 +1 护盾', '助战：冰冻 +1s & 拼写 +1 机会'];
+    const choices = [0, 1, 2].filter((k) => k !== mainKind);
+    choices.forEach((kind, idx) => {
+      const cx = W / 2 + (idx === 0 ? -125 : 125);
+      const cy = y0 + 188;
+      layer.add(new PetView(this, cx, cy, kind, 1, 0.85));
+      layer.add(this.add.text(cx, cy + 24, PET_KINDS[kind].name, textStyle(20, PALETTE.ink)).setOrigin(0.5));
+      layer.add(this.add.text(cx, cy + 48, perks[kind], textStyle(13, PALETTE.carrotDark)).setOrigin(0.5));
+      layer.add(
+        makeButton(
+          this,
+          cx,
+          cy + 86,
+          170,
+          44,
+          '邀它助战！',
+          () => {
+            engine.data.secondPet = { kind, at: ctx().platform.now() };
+            ctx().save();
+            ctx().platform.sfx.play('record');
+            track('second_pet_adopt', { kind });
+            layer.destroy();
+            this.renderAll();
+          },
+          { fill: PALETTE.good, fontSize: 18 },
+        ),
+      );
+    });
+    layer.add(makeButton(this, W / 2, y0 + ph - 32, 130, 42, '再想想', () => layer.destroy(), { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 18 }));
   }
 }

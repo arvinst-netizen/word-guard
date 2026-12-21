@@ -16,11 +16,15 @@ from pathlib import Path
 
 KEY = os.environ.get('GOOGLE_TTS_API_KEY', '').strip()
 MODE = os.environ.get('MODE', 'sample')
-VOICE = os.environ.get('VOICE', '').strip() or 'en-US-Chirp3-HD-Leda'
+ACCENT = os.environ.get('ACCENT', 'us').strip().lower() or 'us'
+DEFAULT_VOICE = 'en-GB-Chirp3-HD-Aoede' if ACCENT == 'uk' else 'en-US-Chirp3-HD-Leda'
+VOICE = os.environ.get('VOICE', '').strip() or DEFAULT_VOICE
 RATE = float(os.environ.get('RATE', '') or '0.9')
+TOP_N = int(os.environ.get('TOP_N', '0') or '0')
 MIN_INTERVAL = float(os.environ.get('MIN_INTERVAL', '') or '0.5')
 ROOT = Path(__file__).resolve().parent.parent
 AUDIO = ROOT / 'audio'
+OUT_DIR = AUDIO / 'uk' if ACCENT == 'uk' else AUDIO
 API = 'https://texttospeech.googleapis.com/v1/text:synthesize?key='
 
 if not KEY:
@@ -105,21 +109,27 @@ table{{border-collapse:collapse}}td,th{{border:1px solid #d9cbb0;padding:8px;ver
 
 
 def full():
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     texts = json.loads((AUDIO / 'texts.json').read_text())
-    old = json.loads((AUDIO / 'index.json').read_text()) if (AUDIO / 'index.json').exists() else {}
+    if TOP_N > 0:
+        # 仅生成高频单词（优先单词再例句），控制英音包体积与成本
+        words_only = [t for t in texts if ' ' not in t.strip()]
+        sentences = [t for t in texts if ' ' in t.strip()]
+        texts = (words_only + sentences)[:TOP_N]
+    old = json.loads((OUT_DIR / 'index.json').read_text()) if (OUT_DIR / 'index.json').exists() else {}
     files = {}
     todo = []
     for t in texts:
         f = fname(t, VOICE, RATE)
         files[t] = f
-        if not (AUDIO / f).exists():
+        if not (OUT_DIR / f).exists():
             todo.append((t, f))
-    print(f'共 {len(texts)} 条，需要新生成 {len(todo)} 条（声音 {VOICE}，语速 {RATE}）')
+    print(f'[{ACCENT.upper()}] 共 {len(texts)} 条，需要新生成 {len(todo)} 条（声音 {VOICE}，语速 {RATE}，目录 {OUT_DIR.name}）')
 
     def work(item):
         t, f = item
         try:
-            (AUDIO / f).write_bytes(synth(t, VOICE, RATE))
+            (OUT_DIR / f).write_bytes(synth(t, VOICE, RATE))
             return (t, None)
         except Exception as e:
             return (t, str(e))
@@ -137,12 +147,12 @@ def full():
     # 删掉不再用到的旧文件
     keep = set(files.values())
     removed = 0
-    for p in AUDIO.glob('*.mp3'):
+    for p in OUT_DIR.glob('*.mp3'):
         if p.name not in keep:
             p.unlink()
             removed += 1
-    ok_files = {t: f for t, f in files.items() if (AUDIO / f).exists()}
-    (AUDIO / 'index.json').write_text(json.dumps({'voice': VOICE, 'rate': RATE, 'files': ok_files}, ensure_ascii=False, separators=(',', ':')))
+    ok_files = {t: f for t, f in files.items() if (OUT_DIR / f).exists()}
+    (OUT_DIR / 'index.json').write_text(json.dumps({'voice': VOICE, 'rate': RATE, 'accent': ACCENT, 'files': ok_files}, ensure_ascii=False, separators=(',', ':')))
     print(f'完成：新生成 {done} 条，失败 {len(failed)} 条，删掉旧文件 {removed} 个；上次是 {old.get("voice", "无")}')
     if failed:
         print(f'失败示例：{failed[0][0][:30]}……{failed[0][1][:200]}')
