@@ -144,10 +144,10 @@ export function openWeeklyPosterDialog(): void {
   c.fill();
   c.fillStyle = '#fff4dc';
   c.font = 'bold 28px -apple-system, "PingFang SC", sans-serif';
-  c.fillText('🏰 单词守卫 4.0 · 免费英语单词塔防游戏', 64, 914);
+  c.fillText(`🛡️ 单词守卫 v${APP_VERSION} · 免费中小学英语听写与词汇巩固`, 64, 914);
   c.fillStyle = '#ffd166';
   c.font = '21px -apple-system, "PingFang SC", sans-serif';
-  c.fillText('剑桥全阶 · 上海沪教与中考 1771 词 · FSRS 科学复习', 64, 952);
+  c.fillText('沪教 1–9 年级 · 上海中考 1771 词 · 剑桥 KET/PET · A4 错词卷', 64, 952);
   c.fillStyle = '#cbd5e1';
   c.font = '18px -apple-system, "PingFang SC", sans-serif';
   c.fillText('https://playwordguard.com', 64, 984);
