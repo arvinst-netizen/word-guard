@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { petState, rankForXp } from '../../core/rewards';
+import { APP_VERSION } from '../analytics';
 import { ctx } from '../context';
 import { FONT_EN, FONT_PLAIN, isPortrait, isTeenSkin, PALETTE, setupCamera, textStyle, viewH, viewW } from '../theme';
 import { makeCastle } from '../ui/castle';
@@ -223,7 +224,7 @@ export class SplashScene extends Phaser.Scene {
     bg.fillStyle(PALETTE.sun, 1);
     bg.fillRoundedRect(bx - 27, by - 15, 54, 30, 12);
     titleBox.add(bg);
-    titleBox.add(this.add.text(bx, by, '4.2', textStyle(22, PALETTE.ink, FONT_EN)).setOrigin(0.5));
+    titleBox.add(this.add.text(bx, by, APP_VERSION, textStyle(22, PALETTE.ink, FONT_EN)).setOrigin(0.5));
 
     const sub = this.add
       .text(0, portrait ? 62 : 56, '听音 · 拼写 · 守护你的英语城堡', textStyle(portrait ? 24 : 22, PALETTE.ink, undefined, { stroke: '#fff9eb', strokeThickness: 6 }))

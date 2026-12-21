@@ -2,6 +2,7 @@ import { wordFamily } from '../core/content/word-families';
 import { wordById, WORDS } from '../core/content/words';
 import { splitSyllables } from '../core/phonics';
 import { computeStats } from '../core/stats';
+import { APP_VERSION } from './analytics';
 import { ctx } from './context';
 
 function esc(s: string): string {
@@ -106,13 +107,14 @@ export function openPrintableWorksheet(): void {
   .lines { height: 24px; border-top: 1px dashed #d4c5ab; border-bottom: 1.5px solid #9e8c72; background: linear-gradient(to bottom, transparent 48%, #e8dec9 48%, #e8dec9 52%, transparent 52%); }
   .key { margin-top: 14px; padding-top: 8px; border-top: 1.5px dashed #c9b99c; font-size: 11px; color: #6d5846; line-height: 1.8; }
   .key span { display: inline-block; margin-right: 12px; }
+  .foot { margin-top: 10px; padding-top: 6px; border-top: 1px solid #e5dac6; display: flex; justify-content: space-between; font-size: 10px; color: #8a745d; }
   @media print { .actions { display: none; } body { padding: 0; } }
 </style>
 </head>
 <body>
   <div class="bar">
     <div>
-      <h1>🛡️ 单词守卫 4.0 · 专属消灭错词默写卷</h1>
+      <h1>🛡️ 单词守卫 v${esc(APP_VERSION)} · 专属消灭错词默写卷</h1>
       <div class="sub">小守卫：${esc(profileName)} &nbsp;|&nbsp; 日期：${dateStr} &nbsp;|&nbsp; 共 ${ids.length} 词 &nbsp;|&nbsp; 得分：______ / ${ids.length}</div>
     </div>
     <div class="actions">
@@ -132,6 +134,10 @@ export function openPrintableWorksheet(): void {
     <tbody>${rows}</tbody>
   </table>
   <div class="key"><b>家长核对答案区（可沿虚线折起）：</b><br/>${answerKey}</div>
+  <div class="foot">
+    <span>🛡️ 单词守卫 Word Guard v${esc(APP_VERSION)} · 免费无广告中小学英语听写与词汇巩固</span>
+    <span>playwordguard.com</span>
+  </div>
 </body>
 </html>`;
 

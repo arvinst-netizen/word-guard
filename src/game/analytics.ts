@@ -6,9 +6,56 @@ const TESTER_KEY = 'word-guard:tester';
 const OPT_OUT_KEY = 'word-guard:stats-off';
 const QUEUE_KEY = 'word-guard:stats-queue';
 const FIRST_DAY_KEY = 'word-guard:first-day';
+const UTM_KEY = 'word-guard:utm-v1';
+const PRACTICE_COUNT_KEY = 'word-guard:practice-count';
 declare const __BUILD_ID__: string | undefined;
 export const APP_VERSION = '6.0';
 export const BUILD_ID = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
+
+export interface UtmInfo {
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+}
+
+const PRACTICE_END_EVENTS = new Set([
+  'level_end',
+  'speed_match_end',
+  'sentence_builder_end',
+  'first_letter_end',
+  'audio_radio_end',
+]);
+
+/** 捕获并持久化首次/当前会话 UTM 渠道参数（用于统计首练与复练转化） */
+export function captureUtm(): UtmInfo {
+  const fromUrl: UtmInfo = {};
+  try {
+    if (typeof window !== 'undefined' && window.location?.search) {
+      const sp = new URLSearchParams(window.location.search);
+      for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'] as const) {
+        const v = sp.get(k)?.trim().slice(0, 64);
+        if (v) fromUrl[k] = v;
+      }
+    }
+    if (Object.keys(fromUrl).length > 0) {
+      try {
+        sessionStorage.setItem(UTM_KEY, JSON.stringify(fromUrl));
+      } catch {
+        // ignore
+      }
+      if (!readLS(UTM_KEY)) writeLS(UTM_KEY, JSON.stringify(fromUrl));
+      return fromUrl;
+    }
+    const sess = sessionStorage.getItem(UTM_KEY);
+    if (sess) return JSON.parse(sess) as UtmInfo;
+    const saved = readLS(UTM_KEY);
+    if (saved) return JSON.parse(saved) as UtmInfo;
+  } catch {
+    // ignore
+  }
+  return {};
+}
 
 function readLS(key: string): string | null {
   try {
@@ -115,20 +162,36 @@ async function flush(): Promise<void> {
 
 export function track(event: string, props: Record<string, unknown> = {}): void {
   if (!enabled()) return;
+  const utm = captureUtm();
   const queue = readQueue();
+  const baseProps = {
+    ...utm,
+    ...props,
+    distinct_id: testerId(),
+    day_n: dayIndex(),
+    version: APP_VERSION,
+    build: BUILD_ID,
+    $process_person_profile: false,
+    $geoip_disable: true,
+  };
   queue.push({
     event,
     timestamp: new Date().toISOString(),
-    properties: {
-      ...props,
-      distinct_id: testerId(),
-      day_n: dayIndex(),
-      version: APP_VERSION,
-      build: BUILD_ID,
-      $process_person_profile: false,
-      $geoip_disable: true,
-    },
+    properties: baseProps,
   });
+
+  // 自动补发首练 (first_practice) / 复练 (repeat_practice) 转化事件
+  if (PRACTICE_END_EVENTS.has(event)) {
+    const prev = Number(readLS(PRACTICE_COUNT_KEY)) || 0;
+    const next = prev + 1;
+    writeLS(PRACTICE_COUNT_KEY, String(next));
+    queue.push({
+      event: next === 1 ? 'first_practice' : 'repeat_practice',
+      timestamp: new Date().toISOString(),
+      properties: { ...baseProps, practice_n: next, source_event: event },
+    });
+  }
+
   writeLS(QUEUE_KEY, JSON.stringify(queue.slice(-200)));
   window.clearTimeout(flushTimer);
   flushTimer = window.setTimeout(() => void flush(), 3000);

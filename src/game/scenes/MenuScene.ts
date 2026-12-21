@@ -209,6 +209,8 @@ export class MenuScene extends Phaser.Scene {
     dockG.strokeRoundedRect(dockX, dockTop, dockW, dockH, 26);
 
     const openMoreModes = () => this.showMoreModes(lim.over);
+    const openDictationDirect = () =>
+      openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId }));
 
     if (next) {
       const contLabel = lim.over ? '今天学够啦' : next.review ? '先复习' : '继续守家';
@@ -238,23 +240,29 @@ export class MenuScene extends Phaser.Scene {
           fill: 0x5b8def,
           fontSize: 28,
         });
-        const subW = (dockW - 84) / 3;
+        const subGap = 8;
+        const subW = (dockW - 56 - subGap * 3) / 4;
         const subY = dockTop + 236;
-        makeButton(this, W / 2 - subW - 14, subY, subW, 56, '单词图鉴', () => this.scene.start('wordbook'), {
+        const subX0 = dockX + 28 + subW / 2;
+        makeButton(this, subX0, subY, subW, 56, '📷 听写', openDictationDirect, {
+          fill: 0xdcfce7,
+          textColor: PALETTE.ink,
+          fontSize: 19,
+        });
+        makeButton(this, subX0 + (subW + subGap), subY, subW, 56, '图鉴', () => this.scene.start('wordbook'), {
           fill: PALETTE.board,
           textColor: PALETTE.ink,
-          fontSize: 21,
+          fontSize: 19,
         });
-        makeButton(this, W / 2, subY, subW, 56, placeLabel, () => this.scene.start('placement'), {
+        makeButton(this, subX0 + (subW + subGap) * 2, subY, subW, 56, placeLabel, () => this.scene.start('placement'), {
           fill: PALETTE.sun,
           textColor: PALETTE.ink,
-          fontSize: 21,
+          fontSize: 19,
         });
-        makeButton(this, W / 2 + subW + 14, subY, subW, 56, '特训玩法', openMoreModes, {
+        makeButton(this, subX0 + (subW + subGap) * 3, subY, subW, 56, '特训玩法', openMoreModes, {
           fill: 0xe8f3ff,
           textColor: PALETTE.ink,
-          fontSize: 21,
-          icon: 'bolt',
+          fontSize: 19,
         });
       } else {
         const row1Y = dockTop + 60;
@@ -281,20 +289,28 @@ export class MenuScene extends Phaser.Scene {
           fontSize: 28,
         });
         const row2Y = dockTop + 144;
-        makeButton(this, W / 2 - 266, row2Y, 246, 52, '单词图鉴', () => this.scene.start('wordbook'), {
+        const subGap = 12;
+        const subW = (dockW - 60 - subGap * 3) / 4;
+        const subX0 = dockX + 30 + subW / 2;
+        makeButton(this, subX0, row2Y, subW, 52, '📷 秒开听写', openDictationDirect, {
+          fill: 0xdcfce7,
+          textColor: PALETTE.ink,
+          fontSize: 20,
+        });
+        makeButton(this, subX0 + (subW + subGap), row2Y, subW, 52, '单词图鉴', () => this.scene.start('wordbook'), {
           fill: PALETTE.board,
           textColor: PALETTE.ink,
-          fontSize: 22,
+          fontSize: 20,
         });
-        makeButton(this, W / 2, row2Y, 246, 52, placeLabel, () => this.scene.start('placement'), {
+        makeButton(this, subX0 + (subW + subGap) * 2, row2Y, subW, 52, placeLabel, () => this.scene.start('placement'), {
           fill: PALETTE.sun,
           textColor: PALETTE.ink,
-          fontSize: 22,
+          fontSize: 20,
         });
-        makeButton(this, W / 2 + 266, row2Y, 246, 52, '特训玩法', openMoreModes, {
+        makeButton(this, subX0 + (subW + subGap) * 3, row2Y, subW, 52, '特训玩法', openMoreModes, {
           fill: 0xe8f3ff,
           textColor: PALETTE.ink,
-          fontSize: 22,
+          fontSize: 20,
           icon: 'bolt',
         });
       }
@@ -302,43 +318,57 @@ export class MenuScene extends Phaser.Scene {
       const halfW = (dockW - 72) / 2;
       makeButton(this, W / 2 - halfW / 2 - 8, dockTop + 72, halfW, 84, '剑桥版', () => goRoute('cambridge'), { fontSize: 32 });
       makeButton(this, W / 2 + halfW / 2 + 8, dockTop + 72, halfW, 84, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 32 });
-      const subW = (dockW - 84) / 3;
+      const subGap = 8;
+      const subW = (dockW - 56 - subGap * 3) / 4;
       const subY = dockTop + 168;
-      makeButton(this, W / 2 - subW - 14, subY, subW, 58, placeLabel, () => this.scene.start('placement'), {
+      const subX0 = dockX + 28 + subW / 2;
+      makeButton(this, subX0, subY, subW, 58, '📷 听写', openDictationDirect, {
+        fill: 0xdcfce7,
+        textColor: PALETTE.ink,
+        fontSize: 19,
+      });
+      makeButton(this, subX0 + (subW + subGap), subY, subW, 58, placeLabel, () => this.scene.start('placement'), {
         fill: PALETTE.sun,
         textColor: PALETTE.ink,
-        fontSize: 21,
+        fontSize: 19,
       });
-      makeButton(this, W / 2, subY, subW, 58, '单词图鉴', () => this.scene.start('wordbook'), {
+      makeButton(this, subX0 + (subW + subGap) * 2, subY, subW, 58, '图鉴', () => this.scene.start('wordbook'), {
         fill: PALETTE.board,
         textColor: PALETTE.ink,
-        fontSize: 21,
+        fontSize: 19,
       });
-      makeButton(this, W / 2 + subW + 14, subY, subW, 58, '特训玩法', openMoreModes, {
+      makeButton(this, subX0 + (subW + subGap) * 3, subY, subW, 58, '特训玩法', openMoreModes, {
         fill: 0xe8f3ff,
         textColor: PALETTE.ink,
-        fontSize: 21,
-        icon: 'bolt',
+        fontSize: 19,
       });
     } else {
       const row1Y = dockTop + 60;
       makeButton(this, W / 2 - 178, row1Y, 326, 78, '剑桥版', () => goRoute('cambridge'), { fontSize: 32 });
       makeButton(this, W / 2 + 178, row1Y, 326, 78, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 32 });
       const row2Y = dockTop + 144;
-      makeButton(this, W / 2 - 266, row2Y, 246, 52, placeLabel, () => this.scene.start('placement'), {
+      const subGap = 12;
+      const subW = (dockW - 60 - subGap * 3) / 4;
+      const subX0 = dockX + 30 + subW / 2;
+      makeButton(this, subX0, row2Y, subW, 52, '📷 秒开听写', openDictationDirect, {
+        fill: 0xdcfce7,
+        textColor: PALETTE.ink,
+        fontSize: 20,
+      });
+      makeButton(this, subX0 + (subW + subGap), row2Y, subW, 52, placeLabel, () => this.scene.start('placement'), {
         fill: PALETTE.sun,
         textColor: PALETTE.ink,
-        fontSize: 22,
+        fontSize: 20,
       });
-      makeButton(this, W / 2, row2Y, 246, 52, '单词图鉴', () => this.scene.start('wordbook'), {
+      makeButton(this, subX0 + (subW + subGap) * 2, row2Y, subW, 52, '单词图鉴', () => this.scene.start('wordbook'), {
         fill: PALETTE.board,
         textColor: PALETTE.ink,
-        fontSize: 22,
+        fontSize: 20,
       });
-      makeButton(this, W / 2 + 266, row2Y, 246, 52, '特训玩法', openMoreModes, {
+      makeButton(this, subX0 + (subW + subGap) * 3, row2Y, subW, 52, '特训玩法', openMoreModes, {
         fill: 0xe8f3ff,
         textColor: PALETTE.ink,
-        fontSize: 22,
+        fontSize: 20,
         icon: 'bolt',
       });
     }
