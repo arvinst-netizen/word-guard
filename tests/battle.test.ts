@@ -963,6 +963,11 @@ describe('v6.0 全套 12 项升级核心单测', () => {
     expect(ocrWords).toContain('apple');
     expect(ocrWords).toContain('hospital');
     expect(ocrWords).not.toContain('unit');
+
+    // 粘贴词表支持一行多条带编号英汉词单
+    const inlineList = parseCustomWordList('1. apple 苹果 2. banana 香蕉 3. museum 博物馆');
+    expect(inlineList.map((x) => x.word)).toEqual(['apple', 'banana', 'museum']);
+    expect(inlineList[1].zh).toBe('香蕉');
   });
 
   it('肉鸽词族连携技：连续击倒同词族单词触发 familyResonance 震退加分', () => {

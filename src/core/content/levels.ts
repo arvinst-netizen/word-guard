@@ -495,7 +495,9 @@ export interface CustomWordEntry {
 export function parseCustomWordList(raw: string): CustomWordEntry[] {
   const out: CustomWordEntry[] = [];
   const seen = new Set<string>();
-  const lines = raw
+  // 兼容老师一行粘贴多条带编号词单，如 "1. apple 苹果 2. banana 香蕉"
+  const normalized = raw.replace(/\s+(?=\d+[.)、]\s*[a-zA-Z])/g, '\n');
+  const lines = normalized
     .split(/[\r\n,，;；]+/)
     .map((s) => s.trim())
     .filter(Boolean);

@@ -30,8 +30,13 @@ export function openPrintableWorksheet(): void {
     for (const id of engine.seenWordIds()) {
       if (ids.length >= 20) break;
       if (!seen.has(id)) {
-        ids.push(id);
-        seen.add(id);
+        try {
+          wordById(id);
+          ids.push(id);
+          seen.add(id);
+        } catch {
+          // 跳过已失效的跨会话自定义临时词
+        }
       }
     }
   }

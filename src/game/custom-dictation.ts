@@ -52,13 +52,22 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
   );
   ocrBtn.type = 'button';
   ocrBtn.addEventListener('click', () => fileInput.click());
-  ocrRow.append(ocrBtn, fileInput, el('span', 'font-size:12px;color:#8a745d;', '支持黑板照片、作业截图、课本词表'));
+  const pasteBtn = el(
+    'button',
+    'font-size:14px;padding:7px 12px;border-radius:10px;border:2.5px solid #4a3426;cursor:pointer;background:#fff;color:#4a3426;font-weight:700;',
+    '📋 一键粘贴剪贴板',
+  );
+  pasteBtn.type = 'button';
+  ocrRow.append(pasteBtn, ocrBtn, fileInput, el('span', 'font-size:12px;color:#8a745d;', '支持微信词单、黑板照片、课本截图'));
   box.appendChild(ocrRow);
 
   const textarea = el(
     'textarea',
-    'width:100%;min-height:130px;font-size:16px;border:2px solid #c9b99c;border-radius:10px;padding:10px;box-sizing:border-box;background:#fff;color:#4a3426;font-family:inherit;resize:vertical;',
+    'width:100%;min-height:130px;font-size:16px;border:2px solid #c9b99c;border-radius:10px;padding:10px;box-sizing:border-box;background:#fff;color:#4a3426;font-family:inherit;resize:vertical;-webkit-user-select:text;user-select:text;',
   );
+  textarea.autocomplete = 'off';
+  textarea.autocapitalize = 'off';
+  textarea.spellcheck = false;
   textarea.placeholder = '例如：\napple 苹果\nbanana 香蕉\numbrella 雨伞\n或者直接贴一串：hospital, library, museum, science';
   box.appendChild(textarea);
 
@@ -110,6 +119,24 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
   };
   textarea.addEventListener('input', updatePreview);
 
+  pasteBtn.addEventListener('click', async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip && clip.trim()) {
+        textarea.value = clip.trim();
+        updatePreview();
+      } else {
+        preview.style.color = '#7a5a40';
+        preview.textContent = '剪贴板里还没有文字，请直接长按下方输入框粘贴';
+        textarea.focus();
+      }
+    } catch {
+      preview.style.color = '#7a5a40';
+      preview.textContent = '浏览器未授权读取剪贴板，请直接长按下方输入框点「粘贴」';
+      textarea.focus();
+    }
+  });
+
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     fileInput.value = '';
@@ -150,7 +177,7 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
   });
   ocrRow.appendChild(radarBtn);
 
-  const btnRow = el('div', 'display:flex;gap:10px;justify-content:flex-end;margin-top:4px;');
+  const btnRow = el('div', 'display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:4px;');
   const close = () => {
     open = false;
     shade.remove();
