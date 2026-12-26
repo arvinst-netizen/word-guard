@@ -732,7 +732,7 @@ export class MenuScene extends Phaser.Scene {
         y0 + 178,
         186,
         50,
-        c.accent === 'uk' ? '✓ 🇬🇧 英音 (UK)' : '🇬🇧 英音 (UK)',
+        c.accent === 'uk' ? '✓ 🇬🇧 英音 (真人)' : '🇬🇧 英音 (真人)',
         () => {
           c.setAccent('uk');
           c.platform.speech.say('water', { interrupt: true });
@@ -745,7 +745,7 @@ export class MenuScene extends Phaser.Scene {
     renderSwitches();
 
     const tip = this.add
-      .text(cx, y0 + 308, '支持美音/英音一键切换，点击上方试听确认发音正常', textStyle(16, PALETTE.inkSoft, undefined, { wordWrap: { width: pw - 48 }, align: 'center' }))
+      .text(cx, y0 + 308, '支持美音/英音双真人发音一键切换，点击上方试听确认发音正常', textStyle(16, PALETTE.inkSoft, undefined, { wordWrap: { width: pw - 48 }, align: 'center' }))
       .setOrigin(0.5);
     layer.add(tip);
 

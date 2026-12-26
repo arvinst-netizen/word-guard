@@ -1,11 +1,11 @@
 // 自动生成：python3 scripts/make-pwa.py（分桶缓存 + 媒体上限防 iOS 清库）
 // 离线缓存：网页和清单放 shell 桶（先联网取最新，网页 3 秒、清单 1 秒超时用缓存）；
 // 录音、插画放 media 桶（文件名带哈希，取过一直用缓存，上限 600 条 FIFO 淘汰，防超 iOS 离线配额）。
-const SHELL_CACHE = 'word-guard-shell-v61';
+const SHELL_CACHE = 'word-guard-shell-v62';
 const MEDIA_CACHE = 'word-guard-media-v1';
 const KEEP_CACHES = new Set([SHELL_CACHE, MEDIA_CACHE]);
 const MAX_MEDIA = 600;
-const FRESH = ['index.html', 'guide.html', 'robots.txt', 'sitemap.xml', 'audio/index.json', 'art/index.json', 'art/reject.json', 'art/ui/index.json', 'manifest.webmanifest'];
+const FRESH = ['index.html', 'guide.html', 'robots.txt', 'sitemap.xml', 'audio/index.json', 'audio/uk/index.json', 'art/index.json', 'art/reject.json', 'art/ui/index.json', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
