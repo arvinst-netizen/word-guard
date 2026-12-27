@@ -77,3 +77,9 @@ jobs:
           else
             echo "CF_ZONE_ID / CF_API_TOKEN not configured; skipping Cloudflare purge."
           fi
+
+      - name: Notify Bing & IndexNow of updated URLs
+        run: |
+          curl -fsS -X POST "https://api.indexnow.org/indexnow" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            --data '{"host":"playwordguard.com","key":"7e4b9c2a5f1d8036c4e9a2b7d1f0583c","keyLocation":"https://playwordguard.com/7e4b9c2a5f1d8036c4e9a2b7d1f0583c.txt","urlList":["https://playwordguard.com/","https://playwordguard.com/guide.html"]}' || true
