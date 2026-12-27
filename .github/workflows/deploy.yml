@@ -43,13 +43,14 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Build single-file bundle
+      - name: Build code-split bundle
         run: npm run build
 
       - name: Assemble static assets for GitHub Pages
         run: |
           if [ -d audio ]; then cp -r audio dist/audio; fi
           if [ -d art ]; then cp -r art dist/art; fi
+          node -e 'const fs=require("fs");const a=fs.existsSync("dist/assets")?fs.readdirSync("dist/assets").sort():[];fs.writeFileSync("dist/assets-manifest.json",JSON.stringify({files:a},null,2));'
           touch dist/.nojekyll
 
       - name: Setup Pages

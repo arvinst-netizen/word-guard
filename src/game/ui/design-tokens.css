@@ -458,6 +458,11 @@
   color: #ffffff;
 }
 
+[data-skin='teen'] .wg-btn-blue,
+[data-skin='teen'] .wg-btn-green {
+  color: #0f172a;
+}
+
 .wg-btn-sun {
   background: var(--wg-sun-soft);
   color: var(--wg-ink);
@@ -892,4 +897,40 @@
 .wg-drill-opt[data-state='wrong'] {
   background: var(--wg-bad);
   color: #ffffff;
+}
+
+.wg-kbd-key {
+  appearance: none;
+  flex: 1;
+  min-width: 26px;
+  max-width: 48px;
+  height: 44px;
+  border-radius: 10px;
+  border: 2px solid var(--wg-border);
+  background: var(--wg-surface-alt);
+  color: var(--wg-ink);
+  font-family: var(--wg-font-en);
+  font-size: 19px;
+  font-weight: 800;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wg-kbd-key:active {
+  transform: translateY(2px);
+  background: var(--wg-sun-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -177,5 +177,22 @@ export function mergeLearnerData(local: LearnerData, remote: LearnerData): Learn
     ...(local.bossBadges?.length || remote.bossBadges?.length
       ? { bossBadges: [...new Set([...(local.bossBadges ?? []), ...(remote.bossBadges ?? [])])].slice(-30) }
       : {}),
+    ...(local.mistakes?.length || remote.mistakes?.length
+      ? {
+          mistakes: (() => {
+            const seen = new Set<string>();
+            const all = [...(local.mistakes ?? []), ...(remote.mistakes ?? [])].sort((a, b) => a.at - b.at);
+            const dedup = [];
+            for (const m of all) {
+              const k = `${m.wordId}|${m.typed}|${m.at}`;
+              if (!seen.has(k)) {
+                seen.add(k);
+                dedup.push(m);
+              }
+            }
+            return dedup.slice(-120);
+          })(),
+        }
+      : {}),
   };
 }

@@ -1,3 +1,4 @@
+import { diagnoseSpellingErrors } from '../core/diagnosis';
 import { collectionCounts, defenseTowers, petState, rankForXp, streakInfo } from '../core/rewards';
 import { computeHeatmap, computeStats } from '../core/stats';
 import { APP_VERSION } from './analytics';
@@ -22,6 +23,7 @@ export function openWeeklyPosterDialog(): void {
   const cards = collectionCounts(engine);
   const pet = petState(engine);
   const towers = defenseTowers(engine);
+  const diag = diagnoseSpellingErrors(engine);
   const name = ctx().activeProfile.name;
 
   const W = 750;
@@ -74,7 +76,11 @@ export function openWeeklyPosterDialog(): void {
   );
   c.font = '20px -apple-system, "PingFang SC", sans-serif';
   c.fillStyle = '#2fa866';
-  c.fillText(`城堡防御工事：${towers.summary}`, 64, 184);
+  c.fillText(
+    diag.patterns.length > 0 ? `🩺 ${diag.summaryLine}` : `城堡防御工事：${towers.summary}`,
+    64,
+    184,
+  );
 
   // 4 Key metric tiles (2x2)
   const weekMins = stats.days.reduce((a, d) => a + d.minutes, 0);
@@ -146,7 +152,7 @@ export function openWeeklyPosterDialog(): void {
   c.fillText(`🛡️ 单词守卫 v${APP_VERSION} · 免费中小学英语听写与词汇巩固`, 64, 914);
   c.fillStyle = '#ffd166';
   c.font = '21px -apple-system, "PingFang SC", sans-serif';
-  c.fillText('沪教 1–9 年级 · 上海中考 1771 词 · 剑桥 KET/PET · A4 错词卷', 64, 952);
+  c.fillText('沪教/人教 3–9 年级 · 剑桥 5 级 · 拼写错因处方 · A4 错词卷', 64, 952);
   c.fillStyle = '#cbd5e1';
   c.font = '18px -apple-system, "PingFang SC", sans-serif';
   c.fillText('https://playwordguard.com', 64, 984);

@@ -9,6 +9,7 @@ import { copyText, isDialogOpen } from './ui/dialog';
 import { el } from './ui/dom';
 import { createModal } from './ui/modal';
 import { uiArtUrl } from './ui-art';
+import { saveClassAssignment } from './views/workbench-view';
 import { recognizeWordsFromImage } from './word-ocr';
 
 export function openCustomDictationDialog(onStart: (levelId: string) => void): void {
@@ -183,6 +184,15 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
     const shortId = url.match(/#s=([a-zA-Z0-9_-]+)/)?.[1] ?? token.slice(0, 12);
     lastRadarId = shortId;
     setActiveClassRadar(shortId);
+    saveClassAssignment({
+      id: shortId,
+      radarId: shortId,
+      title: `粘贴听写 · ${new Date().getMonth() + 1}月${new Date().getDate()}日 (${parsed.length}词)`,
+      url,
+      words: parsed,
+      blanks: blankMode === 'half' ? 0.45 : undefined,
+      createdAt: Date.now(),
+    });
     radarBtn.style.display = 'inline-flex';
     const ok = await copyText(url);
     preview.style.color = ok ? 'var(--wg-green)' : 'var(--wg-bad)';

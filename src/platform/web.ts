@@ -409,11 +409,14 @@ class RecordedSpeechAdapter implements SpeechAdapter {
   }
 
   private activeEntry(text: string): { url: string; cacheKey: string } | null {
+    const low = text.toLowerCase();
     if (this.accent === 'uk') {
-      if (this.ukFiles?.[text]) return { url: 'audio/uk/' + this.ukFiles[text], cacheKey: 'uk:' + text };
+      const hit = this.ukFiles?.[text] ?? this.ukFiles?.[low];
+      if (hit) return { url: 'audio/uk/' + hit, cacheKey: 'uk:' + hit };
       return null; // 英音未预录时回退至 en-GB 系统朗读
     }
-    if (this.files?.[text]) return { url: this.base + this.files[text], cacheKey: 'us:' + text };
+    const hit = this.files?.[text] ?? this.files?.[low];
+    if (hit) return { url: this.base + hit, cacheKey: 'us:' + hit };
     return null;
   }
 

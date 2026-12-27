@@ -15,7 +15,9 @@ import { openPrintableWorksheet } from '../worksheet';
 export interface HubActions {
   startBattle: (levelId: string, extra?: object) => void;
   startScene: (sceneKey: string, data?: object) => void;
-  openDomView: (view: 'exam-drill' | 'audio-radio' | 'growth') => void;
+  openDomView: (
+    view: 'exam-drill' | 'audio-radio' | 'growth' | 'workbench' | 'first-letter' | 'sentence-builder' | 'placement',
+  ) => void;
   refreshHome: () => void;
 }
 
@@ -91,6 +93,16 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
   const items: HubItem[] = [
     // 1. 听写与护眼
     {
+      id: 'class-workbench',
+      section: 'dictation',
+      title: '老师 / 家委会班群工作台',
+      desc: '免登录一页布置听写、教材一键取词、实时全班交卷与错词巩固卷',
+      badge: 'v8.0 新',
+      icon: 'icon-radar',
+      fallback: '👩‍🏫',
+      run: () => actions.openDomView('workbench'),
+    },
+    {
       id: 'paste-dictation',
       section: 'dictation',
       title: '拍照 / 粘贴词表听写',
@@ -145,10 +157,10 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
       id: 'first-letter',
       section: 'exam',
       title: '中考 / KET 首字母填空战',
-      desc: '3,000+ 真题语境首字母锁定拼写，直击校考拉分题型',
+      desc: '3,000+ 真题语境首字母锁定拼写，错拼自动写入错因体检',
       icon: 'icon-pencil',
       fallback: '📝',
-      run: () => actions.startScene('first-letter'),
+      run: () => actions.openDomView('first-letter'),
     },
     {
       id: 'sentence-builder',
@@ -157,7 +169,7 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
       desc: '按自然意群拼出真题例句并听整句发音，从背词跃迁到造句',
       icon: 'icon-pencil',
       fallback: '🧩',
-      run: () => actions.startScene('sentence-builder'),
+      run: () => actions.openDomView('sentence-builder'),
     },
     {
       id: 'sprint-plan',
@@ -179,7 +191,7 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
       desc: '24 题自适应定级（含 Starters / Movers / Flyers / KET / PET）',
       icon: 'icon-shield',
       fallback: '🧭',
-      run: () => actions.startScene('placement'),
+      run: () => actions.openDomView('placement'),
     },
 
     // 3. 趣味挑战

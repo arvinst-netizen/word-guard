@@ -1,5 +1,4 @@
 import './game/ui/design-tokens.css';
-import Phaser from 'phaser';
 import { applyArtIndex } from './core/content/art';
 import { clearPicturesWhere } from './core/content/words';
 import { trackAppOpen } from './game/analytics';
@@ -7,24 +6,9 @@ import { autoSyncOnBoot } from './game/cloud-sync';
 import { ctx, initContext } from './game/context';
 import { makeEmojiUnsupportedChecker } from './game/emoji';
 import { FONT_CSS, UI_GLYPHS } from './game/fonts';
+import type { PhaserRuntimeHandle } from './game/phaser-runtime';
 import { hasIconLoaded, isArtPic, isIconPic, isTextPic, loadArtManifest, preloadIcons } from './game/pictures';
-import { AudioRadioScene } from './game/scenes/AudioRadioScene';
-import { BattleScene } from './game/scenes/BattleScene';
-import { CastleScene } from './game/scenes/CastleScene';
-import { DuelScene } from './game/scenes/DuelScene';
-import { ExamDrillScene } from './game/scenes/ExamDrillScene';
-import { FirstLetterScene } from './game/scenes/FirstLetterScene';
-import { LevelsScene } from './game/scenes/LevelsScene';
-import { MenuScene } from './game/scenes/MenuScene';
-import { PlacementScene } from './game/scenes/PlacementScene';
-import { ResultScene } from './game/scenes/ResultScene';
-import { SentenceBuilderScene } from './game/scenes/SentenceBuilderScene';
-import { SpeedMatchScene } from './game/scenes/SpeedMatchScene';
-import { SplashScene } from './game/scenes/SplashScene';
-import { StatsScene } from './game/scenes/StatsScene';
-import { WordBookScene } from './game/scenes/WordBookScene';
-import { hex, PALETTE, setRenderScale } from './game/theme';
-import { bindUiArtGame, preloadUiArt } from './game/ui-art';
+import { preloadUiArt } from './game/ui-art';
 import {
   mountAppShell,
   registerDomNavigator,
@@ -32,29 +16,22 @@ import {
   type ShellTabId,
 } from './game/ui/app-shell';
 import { syncDocumentSkin } from './game/ui/dom';
-import { PetView } from './game/ui/pet';
 import { renderExamDrillView } from './game/views/exam-drill-view';
+import { renderFirstLetterView } from './game/views/first-letter-view';
 import { renderGrowthView } from './game/views/growth-view';
 import { renderHubView } from './game/views/hub-view';
+import { renderPlacementView } from './game/views/placement-view';
 import { renderRadioView } from './game/views/radio-view';
+import { renderSentenceBuilderView } from './game/views/sentence-builder-view';
+import { renderWorkbenchView } from './game/views/workbench-view';
 import { createWebPlatform } from './platform/web';
 
 const IMMERSIVE_SCENES = new Set(['splash', 'battle', 'result', 'duel', 'speed-match']);
 
 function sceneToTab(key: string): ShellTabId {
   if (key === 'levels') return 'map';
-  if (key === 'exam-drill' || key === 'first-letter' || key === 'sentence-builder' || key === 'audio-radio') return 'hub';
-  if (key === 'wordbook' || key === 'stats' || key === 'castle') return 'growth';
+  if (key === 'castle') return 'growth';
   return 'home';
-}
-
-function pickViewport(host?: HTMLElement): { portrait: boolean; w: number; h: number } {
-  const iw = Math.max(320, host?.clientWidth || window.innerWidth);
-  const ih = Math.max(320, host?.clientHeight || window.innerHeight);
-  if (ih > iw * 1.1) {
-    return { portrait: true, w: 720, h: Math.round(Math.min(1560, Math.max(1280, (720 * ih) / iw))) };
-  }
-  return { portrait: false, w: Math.round(Math.min(1560, Math.max(1280, (720 * iw) / ih))), h: 720 };
 }
 
 async function loadFonts(): Promise<void> {
@@ -99,7 +76,8 @@ async function boot(): Promise<void> {
   if (cleared > 0) console.info(`这台设备有 ${cleared} 个图显示不出来，已改为显示文字`);
 
   const appRoot = document.getElementById('app') ?? document.body;
-  let game: Phaser.Game | undefined;
+  let runtime: PhaserRuntimeHandle | null = null;
+  let runtimePromise: Promise<PhaserRuntimeHandle> | null = null;
   let activeDomCleanup: (() => void) | null = null;
   let inDomMode = false;
 
@@ -109,14 +87,30 @@ async function boot(): Promise<void> {
     inDomMode = false;
   };
 
+  const syncShellWithScene = (key: string) => {
+    if (inDomMode) return;
+    const immersive = IMMERSIVE_SCENES.has(key);
+    shell.setNavVisible(!immersive);
+    if (!immersive) shell.setActiveTab(sceneToTab(key));
+  };
+
+  const ensurePhaser = (): Promise<PhaserRuntimeHandle> => {
+    if (runtime) return Promise.resolve(runtime);
+    if (!runtimePromise) {
+      runtimePromise = import('./game/phaser-runtime').then(({ createPhaserRuntime }) => {
+        runtime = createPhaserRuntime(shell.stageHost, syncShellWithScene);
+        return runtime;
+      });
+    }
+    return runtimePromise;
+  };
+
   const startScene = (key: string, data?: object) => {
-    if (!game) return;
     leaveDomView();
     shell.setMode('game');
-    for (const sc of game.scene.getScenes(true)) {
-      if (sc.scene.key !== key) game.scene.stop(sc.scene.key);
-    }
-    game.scene.start(key, data);
+    void ensurePhaser().then((rt) => {
+      if (!inDomMode) rt.startScene(key, data);
+    });
   };
 
   const startBattle = (levelId: string, extra?: object) => {
@@ -135,10 +129,12 @@ async function boot(): Promise<void> {
       renderHubView(shell.domHost, {
         startBattle,
         startScene,
-        openDomView: (v) =>
-          openDomView(v === 'growth' ? 'growth-wordbook' : v === 'exam-drill' ? 'exam-drill' : 'audio-radio'),
+        openDomView: (v) => openDomView(v === 'growth' ? 'growth-wordbook' : v),
         refreshHome: () => startScene('menu'),
       });
+    } else if (view === 'workbench') {
+      shell.setActiveTab('hub');
+      renderWorkbenchView(shell.domHost, () => openDomView('hub'), startBattle);
     } else if (view === 'growth-wordbook' || view === 'growth-stats' || view === 'growth-castle') {
       shell.setActiveTab('growth');
       const sub = view === 'growth-stats' ? 'stats' : view === 'growth-castle' ? 'castle' : 'wordbook';
@@ -147,11 +143,7 @@ async function boot(): Promise<void> {
         {
           startBattle,
           startScene,
-          onSkinChanged: () => {
-            if (game) {
-              for (const sc of game.scene.getScenes(true)) sc.scene.restart();
-            }
-          },
+          onSkinChanged: () => runtime?.restartActiveScenes(),
           onProfileChanged: () => openDomView('growth-stats'),
         },
         sub,
@@ -162,6 +154,15 @@ async function boot(): Promise<void> {
     } else if (view === 'audio-radio') {
       shell.setActiveTab('hub');
       activeDomCleanup = renderRadioView(shell.domHost, () => openDomView('hub'));
+    } else if (view === 'first-letter') {
+      shell.setActiveTab('hub');
+      activeDomCleanup = renderFirstLetterView(shell.domHost, () => openDomView('hub'));
+    } else if (view === 'sentence-builder') {
+      shell.setActiveTab('hub');
+      activeDomCleanup = renderSentenceBuilderView(shell.domHost, () => openDomView('hub'));
+    } else if (view === 'placement') {
+      shell.setActiveTab('hub');
+      activeDomCleanup = renderPlacementView(shell.domHost, () => openDomView('hub'), startBattle);
     }
   };
 
@@ -176,93 +177,31 @@ async function boot(): Promise<void> {
   });
   shell.refreshIcons();
 
-  let vp = pickViewport(shell.stageHost);
-  const fit = Math.min(
-    (shell.stageHost.clientWidth || window.innerWidth) / vp.w,
-    (shell.stageHost.clientHeight || window.innerHeight) / vp.h,
-  );
-  const dpr = Math.min(2, Math.max(1, Math.round(fit * (window.devicePixelRatio || 1) * 4) / 4));
-  setRenderScale(dpr);
   document.getElementById('loading')?.remove();
 
-  game = new Phaser.Game({
-    type: Phaser.AUTO,
-    parent: shell.stageHost,
-    backgroundColor: hex(PALETTE.skyTop),
-    scale: {
-      mode: Phaser.Scale.FIT,
-      autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: vp.w * dpr,
-      height: vp.h * dpr,
-    },
-    input: { activePointers: 3 },
-    audio: { noAudio: true },
-    scene: [
-      SplashScene,
-      MenuScene,
-      LevelsScene,
-      BattleScene,
-      ResultScene,
-      WordBookScene,
-      PlacementScene,
-      StatsScene,
-      DuelScene,
-      ExamDrillScene,
-      SpeedMatchScene,
-      SentenceBuilderScene,
-      CastleScene,
-      FirstLetterScene,
-      AudioRadioScene,
-    ],
-  });
-
-  bindUiArtGame(game);
-  (window as unknown as Record<string, unknown>).__wordGuard = game;
-  (window as unknown as Record<string, unknown>).__wgPet = PetView;
-
-  const syncShellWithScene = (key: string) => {
-    if (inDomMode) return;
-    const immersive = IMMERSIVE_SCENES.has(key);
-    shell.setNavVisible(!immersive);
-    if (!immersive) shell.setActiveTab(sceneToTab(key));
-  };
-
-  game.events.once('ready', () => {
-    for (const sc of game!.scene.scenes) {
-      sc.events.on(Phaser.Scenes.Events.CREATE, () => syncShellWithScene(sc.scene.key));
-    }
-    syncShellWithScene('splash');
-  });
+  // 按需支持直接深度进入 DOM 视图（如 #workbench / #hub），否则异步加载 Phaser 舞台
+  const hash = location.hash;
+  if (hash === '#workbench') {
+    openDomView('workbench');
+  } else if (hash === '#hub') {
+    openDomView('hub');
+  } else if (hash === '#growth') {
+    openDomView('growth-stats');
+  } else {
+    void ensurePhaser();
+  }
 
   let resizeTimer = 0;
   const scheduleResize = (immediate = false) => {
     clearTimeout(resizeTimer);
     const run = () => {
-      if (!game) return;
-      const next = pickViewport(shell.stageHost);
-      if (next.portrait === vp.portrait && Math.abs(next.w - vp.w) < 32 && Math.abs(next.h - vp.h) < 32) return;
-      vp = next;
-      game.scale.setGameSize(vp.w * dpr, vp.h * dpr);
-      if (!inDomMode) {
-        for (const sc of game.scene.getScenes(true)) {
-          const resume = (sc as Phaser.Scene & { getResumeData?: () => unknown }).getResumeData?.();
-          sc.scene.restart((resume ?? sc.sys.settings.data) as object);
-        }
-      }
+      runtime?.resizeToHost(shell.stageHost, inDomMode);
     };
     if (immediate) requestAnimationFrame(run);
     else resizeTimer = window.setTimeout(run, 220);
   };
   window.addEventListener('resize', () => scheduleResize(false));
   window.addEventListener('wg-layout-change', () => scheduleResize(true));
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game) {
-      for (const sc of game.scene.getScenes(true)) {
-        if (sc instanceof BattleScene) sc.events.emit('app-hidden');
-      }
-    }
-  });
 }
 
 boot();

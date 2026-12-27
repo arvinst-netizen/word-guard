@@ -193,6 +193,38 @@ export function buildWeakWordsLevel(engine: LearningEngine, wordIds: string[]): 
   return lvl;
 }
 
+export const PRESCRIPTION_LEVEL_ID = 'diagnosis-prescription';
+
+export function buildPrescriptionLevel(
+  engine: LearningEngine,
+  wordIds: string[],
+  patternTitle = '拼写错因专属处方',
+): LevelDef | null {
+  const unique = [...new Set(wordIds)];
+  if (unique.length < 2) return null;
+  const diff = reviewDifficulty(engine);
+  const words = unique.slice(0, 12);
+  const lvl: LevelDef = {
+    id: PRESCRIPTION_LEVEL_ID,
+    course: 'review',
+    chapter: 'review',
+    stage: 1,
+    theme: 'mixed',
+    title: `🩺 ${patternTitle}`,
+    tip: '精准攻克你的拼写薄弱点，稳扎稳打一次拼对！',
+    mode: 'spell',
+    showText: true,
+    hearts: Math.max(3, diff.hearts),
+    monsters: Math.min(12, Math.max(words.length, 6)),
+    maxOnScreen: Math.min(3, words.length),
+    crossSeconds: Math.max(24, diff.crossSeconds),
+    spawnGap: [2.8, 4.0],
+    wordIds: words,
+  };
+  registerTempLevel(lvl);
+  return lvl;
+}
+
 export function buildChallengeLevel(engine: LearningEngine): LevelDef {
   const seen = engine.seenWordIds().filter((id) => {
     try {

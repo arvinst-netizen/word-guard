@@ -89,6 +89,13 @@ export interface SprintPlanRecord {
   examAt: number;
 }
 
+export interface SpellingMistakeRecord {
+  wordId: string;
+  target: string;
+  typed: string;
+  at: number;
+}
+
 export interface LearnerData {
   version: 1;
   createdAt: number;
@@ -110,6 +117,7 @@ export interface LearnerData {
   castleSkin?: string;
   sprint?: SprintPlanRecord;
   bossBadges?: string[];
+  mistakes?: SpellingMistakeRecord[];
 }
 
 const MINUTE = 60_000;
@@ -351,6 +359,21 @@ export function parseLearnerData(raw: string | null): LearnerData | null {
     out.bossBadges = d.bossBadges.filter((x): x is string => typeof x === 'string').slice(-30);
   }
 
+  if (Array.isArray(d.mistakes)) {
+    out.mistakes = d.mistakes
+      .filter(
+        (m): m is Record<string, unknown> =>
+          !!m && typeof m === 'object' && typeof (m as Record<string, unknown>).wordId === 'string',
+      )
+      .slice(-120)
+      .map((m) => ({
+        wordId: String(m.wordId).slice(0, 60),
+        target: String(m.target || '').slice(0, 40),
+        typed: String(m.typed || '').slice(0, 40),
+        at: finiteNum(m.at),
+      }));
+  }
+
   return out;
 }
 
@@ -527,6 +550,17 @@ export class LearningEngine {
     const list = (this.data.sessions ??= []);
     list.push(entry);
     if (list.length > 600) list.splice(0, list.length - 600);
+  }
+
+  recordMistake(wordId: string, target: string, typed: string, now: number): void {
+    const list = (this.data.mistakes ??= []);
+    list.push({
+      wordId: wordId.slice(0, 60),
+      target: target.slice(0, 40),
+      typed: typed.slice(0, 40),
+      at: now,
+    });
+    if (list.length > 120) list.splice(0, list.length - 120);
   }
 
   levelStars(levelId: string): number {

@@ -38,6 +38,7 @@ import {
   FONT_PLAIN,
   hex,
   isPortrait,
+  isTeenSkin,
   PALETTE,
   setupCamera,
   textStyle,
@@ -100,6 +101,15 @@ export class ResultScene extends Phaser.Scene {
     setArtStage(courseArtStage(level.course));
 
     const win = d.result === 'win';
+    const teen = isTeenSkin();
+    const ink = teen ? 0xf1f5f9 : PALETTE.ink;
+    const inkSoft = teen ? 0x94a3b8 : PALETTE.inkSoft;
+    const boardFill = teen ? 0x1e293b : PALETTE.board;
+    const cardFill = teen ? 0x0f172a : PALETTE.white;
+    const cardBorder = teen ? 0x38bdf8 : PALETTE.ink;
+    const secFill = teen ? 0x334155 : PALETTE.board;
+    const accent = teen ? 0xfbbf24 : PALETTE.carrotDark;
+
     drawBackdrop(this);
     ctx().platform.music.setMood('calm');
 
@@ -107,16 +117,21 @@ export class ResultScene extends Phaser.Scene {
     const ph = portrait ? 760 : H - 60;
     const x0 = (W - pw) / 2;
     const y0 = portrait ? (H - 760) / 2 : 30;
-    drawBoard(this.add.graphics(), x0, y0, pw, ph, 28);
+    const boardG = this.add.graphics();
+    drawBoard(boardG, x0, y0, pw, ph, 28, boardFill);
+    if (teen) {
+      boardG.lineStyle(3, 0x38bdf8, 0.7);
+      boardG.strokeRoundedRect(x0, y0, pw, ph, 28);
+    }
 
-    this.add.text(W / 2, y0 + 50, win ? '过关啦！' : '再来一次吧', textStyle(48, win ? PALETTE.good : PALETTE.carrotDark)).setOrigin(0.5);
+    this.add.text(W / 2, y0 + 50, win ? '过关啦！' : '再来一次吧', textStyle(48, win ? (teen ? 0x4ade80 : PALETTE.good) : accent)).setOrigin(0.5);
     const sub =
       level.chapter === 'review'
         ? win
           ? '复习完成！这些词会隔一段时间再来'
           : '没关系，明天再复习一次'
         : level.title;
-    this.add.text(W / 2, y0 + 98, sub, textStyle(22, PALETTE.inkSoft)).setOrigin(0.5);
+    this.add.text(W / 2, y0 + 98, sub, textStyle(22, inkSoft)).setOrigin(0.5);
 
     const starY = y0 + 160;
     for (let i = 0; i < 3; i++) {
@@ -128,12 +143,12 @@ export class ResultScene extends Phaser.Scene {
 
     const sc = d.score;
     const scoreY = starY + 66;
-    const scoreText = this.add.text(W / 2, scoreY, '得分 0', textStyle(40, PALETTE.carrotDark)).setOrigin(0.5);
+    const scoreText = this.add.text(W / 2, scoreY, '得分 0', textStyle(40, accent)).setOrigin(0.5);
     const parts = [`答题 ${sc.battle}`];
     if (sc.hearts) parts.push(`剩下的心 +${sc.hearts}`);
     if (sc.flawless) parts.push(`全部一次答对 +${sc.flawless}`);
     if (sc.bestCombo >= 2) parts.push(`最高连击 ×${sc.bestCombo}`);
-    const breakdown = this.add.text(W / 2, scoreY + 36, parts.join(' · '), textStyle(18, PALETTE.inkSoft)).setOrigin(0.5);
+    const breakdown = this.add.text(W / 2, scoreY + 36, parts.join(' · '), textStyle(18, inkSoft)).setOrigin(0.5);
     if (breakdown.width > pw - 40) breakdown.setScale((pw - 40) / breakdown.width);
 
     const sfx = ctx().platform.sfx;
@@ -171,7 +186,7 @@ export class ResultScene extends Phaser.Scene {
           this.tweens.add({ targets: badge, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
         } else if (win && d.prevBest > 0) {
           this.add
-            .text(W / 2 + scoreText.width / 2 + 16, scoreY + 4, `本关最高 ${Math.max(d.prevBest, sc.total)}`, textStyle(17, PALETTE.inkSoft))
+            .text(W / 2 + scoreText.width / 2 + 16, scoreY + 4, `本关最高 ${Math.max(d.prevBest, sc.total)}`, textStyle(17, inkSoft))
             .setOrigin(0, 0.5);
         }
       },
@@ -196,12 +211,12 @@ export class ResultScene extends Phaser.Scene {
       const beat = sc.total >= d.ghost.score;
       accStr = `${beat ? '🏆 赢了' : '👻 差一点点！'}${d.ghost.name}（${d.ghost.score} 分 vs 我 ${sc.total} 分） · ${accStr}`;
     }
-    const accText = this.add.text(W / 2, scoreY + 70, accStr, textStyle(20, PALETTE.ink)).setOrigin(0.5);
+    const accText = this.add.text(W / 2, scoreY + 70, accStr, textStyle(20, ink)).setOrigin(0.5);
     if (accText.width > pw - 40) accText.setScale((pw - 40) / accText.width);
 
     const listY = scoreY + 112;
     this.add
-      .text(x0 + 40, listY, wrongWords.length ? '这些词要多练练（点一下听发音）' : '每个词都一次答对，太厉害了！', textStyle(22, PALETTE.ink))
+      .text(x0 + 40, listY, wrongWords.length ? '这些词要多练练（点一下听发音）' : '每个词都一次答对，太厉害了！', textStyle(22, ink))
       .setOrigin(0, 0.5);
 
     const cw = portrait ? 196 : 200;
@@ -212,16 +227,16 @@ export class ResultScene extends Phaser.Scene {
       const cy = listY + 50 + Math.floor(i / cols) * 76;
       const card = this.add.container(cx, cy);
       const g = this.add.graphics();
-      g.fillStyle(PALETTE.white, 1);
+      g.fillStyle(cardFill, 1);
       g.fillRoundedRect(-cw / 2, -32, cw, 64, 16);
-      g.lineStyle(3, PALETTE.ink, 1);
+      g.lineStyle(3, cardBorder, 1);
       g.strokeRoundedRect(-cw / 2, -32, cw, 64, 16);
       card.add(g);
       if (w.picture) card.add(makePicture(this, -cw / 2 + 36, 0, w.picture, 34));
       const tx = w.picture ? 66 : 16;
       const fs = Math.min(26, Math.floor((cw - tx - 14) / (w.en.length * 0.55)));
-      card.add(this.add.text(-cw / 2 + tx, -9, w.en, textStyle(fs, PALETTE.ink, FONT_EN)).setOrigin(0, 0.5));
-      const zh = this.add.text(-cw / 2 + tx + 2, 16, w.zh, textStyle(16, PALETTE.inkSoft, FONT_PLAIN)).setOrigin(0, 0.5);
+      card.add(this.add.text(-cw / 2 + tx, -9, w.en, textStyle(fs, ink, FONT_EN)).setOrigin(0, 0.5));
+      const zh = this.add.text(-cw / 2 + tx + 2, 16, w.zh, textStyle(16, inkSoft, FONT_PLAIN)).setOrigin(0, 0.5);
       if (zh.width > cw - tx - 12) zh.setScale((cw - tx - 12) / zh.width);
       card.add(zh);
       card.setSize(cw, 64).setInteractive({ useHandCursor: true });
@@ -237,11 +252,11 @@ export class ResultScene extends Phaser.Scene {
     const btnY = y0 + ph - 60;
     const actions: [string, () => void, number][] = win
       ? [
-          ['选关', () => this.scene.start('levels'), PALETTE.board],
-          ['再玩一次', () => this.scene.start('battle', { levelId: level.id }), canNext ? PALETTE.board : PALETTE.carrot],
+          ['选关', () => this.scene.start('levels'), secFill],
+          ['再玩一次', () => this.scene.start('battle', { levelId: level.id }), canNext ? secFill : PALETTE.carrot],
         ]
       : [
-          ['选关', () => this.scene.start('levels'), PALETTE.board],
+          ['选关', () => this.scene.start('levels'), secFill],
           ['复习错词再战', () => this.reviewThenRetry(level.id, wrongWords.slice(0, 5)), PALETTE.carrot],
         ];
     if (level.dictation && d.answers.length > 0) {
@@ -330,7 +345,7 @@ export class ResultScene extends Phaser.Scene {
     actions.forEach(([label, fn, fill], i) => {
       makeButton(this, W / 2 - totalW / 2 + bw / 2 + i * (bw + 20), btnY, bw, 70, label, fn, {
         fill,
-        textColor: fill === PALETTE.board ? PALETTE.ink : PALETTE.white,
+        textColor: fill === secFill ? ink : PALETTE.white,
         fontSize: 28,
       });
     });
@@ -383,15 +398,17 @@ export class ResultScene extends Phaser.Scene {
       daily.claimed ? '今日任务完成' : daily.allDone ? '宝箱可以开了！' : `今日任务 ${daily.tasks.filter((t) => t.done).length}/3`,
     );
 
+    const teen = isTeenSkin();
+    const ink = teen ? 0xf1f5f9 : PALETTE.ink;
     const barW = Math.min(300, maxW - pills.length * 160 - 150);
     let x = cx - (150 + barW + pills.length * 160) / 2;
-    const rankLabel = this.add.text(x + 140, y, after.title, textStyle(20, PALETTE.ink)).setOrigin(1, 0.5);
+    const rankLabel = this.add.text(x + 140, y, after.title, textStyle(20, ink)).setOrigin(1, 0.5);
     x += 150;
 
     const bg = this.add.graphics();
-    bg.fillStyle(PALETTE.ink, 1);
+    bg.fillStyle(teen ? 0x38bdf8 : PALETTE.ink, 1);
     bg.fillRoundedRect(x - 3, y - 13, barW + 6, 26, 13);
-    bg.fillStyle(0xd9cdb0, 1);
+    bg.fillStyle(teen ? 0x0f172a : 0xd9cdb0, 1);
     bg.fillRoundedRect(x, y - 10, barW, 20, 10);
 
     const bar = this.add.graphics();
@@ -406,7 +423,7 @@ export class ResultScene extends Phaser.Scene {
     if (up) rankLabel.setText(before.title);
     fillBar(up ? before.progress : anim.p);
 
-    const xpText = this.add.text(x + barW / 2, y, `+${d.xpGain} 经验`, textStyle(15, PALETTE.ink)).setOrigin(0.5);
+    const xpText = this.add.text(x + barW / 2, y, `+${d.xpGain} 经验`, textStyle(15, teen ? 0xf8fafc : PALETTE.ink)).setOrigin(0.5);
     const animateToAfter = () =>
       this.tweens.add({
         targets: anim,

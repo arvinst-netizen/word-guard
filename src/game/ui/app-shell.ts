@@ -3,7 +3,17 @@ import { uiArtUrl } from '../ui-art';
 import { el, syncDocumentSkin } from './dom';
 
 export type ShellTabId = 'home' | 'map' | 'hub' | 'growth';
-export type DomViewId = 'hub' | 'growth-wordbook' | 'growth-stats' | 'growth-castle' | 'exam-drill' | 'audio-radio';
+export type DomViewId =
+  | 'hub'
+  | 'workbench'
+  | 'growth-wordbook'
+  | 'growth-stats'
+  | 'growth-castle'
+  | 'exam-drill'
+  | 'audio-radio'
+  | 'first-letter'
+  | 'sentence-builder'
+  | 'placement';
 
 let domNavigateHandler: ((view: DomViewId) => void) | null = null;
 

@@ -2,8 +2,9 @@ import { availableCastleStars, buildingLevel, CASTLE_BUILDINGS } from '../../cor
 import { ALBUM_THEMES, BOOK_ENTRIES, entriesForTheme, type AlbumThemeId, type BookEntry } from '../../core/content/themes';
 import { wordFamily } from '../../core/content/word-families';
 import { splitSyllables } from '../../core/phonics';
+import { diagnoseSpellingErrors } from '../../core/diagnosis';
 import { LIMIT_PRESETS, setDailyLimit } from '../../core/parent';
-import { buildWeakWordsLevel } from '../../core/progress';
+import { buildPrescriptionLevel, buildWeakWordsLevel } from '../../core/progress';
 import { collectionCounts, petState, rankForXp, streakInfo, wordCardState } from '../../core/rewards';
 import { computeHeatmap, computeStats } from '../../core/stats';
 import { exportBackupCode, importBackupCode } from '../backup';
@@ -15,6 +16,7 @@ import { openWeeklyPosterDialog } from '../poster';
 import { isSpeechRecSupported, listenForWord, stopSpeechRec } from '../speech-rec';
 import { getSkin, setSkin } from '../theme';
 import { uiArtUrl } from '../ui-art';
+import { navigateDomView } from '../ui/app-shell';
 import { copyText, openCustomModal, openTextDialog } from '../ui/dialog';
 import { el, syncDocumentSkin } from '../ui/dom';
 import { createModal } from '../ui/modal';
@@ -479,6 +481,93 @@ export function renderGrowthView(
       heatCard.appendChild(hGrid);
       wrap.appendChild(heatCard);
 
+      // v8.0 拼写错因智能体检 & 专属处方
+      const diag = diagnoseSpellingErrors(engine);
+      const diagCard = el('div', { className: 'wg-card' });
+      const dHead = el('div', {
+        css: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;',
+      });
+      dHead.appendChild(
+        el(
+          'div',
+          {},
+          el('div', { css: 'font-size:15px;font-weight:800;', text: '🩺 拼写错因智能体检 & 专属处方' }),
+          el('div', {
+            css: 'font-size:12px;color:var(--wg-ink-muted);margin-top:2px;',
+            text:
+              diag.totalAnalyzed > 0
+                ? `已分析 ${diag.totalAnalyzed} 个错词${diag.hasTypedSamples ? '（含真实拼写错例）' : ''} · ${diag.summaryLine}`
+                : '完成几局听写或拼写后，系统将自动识别孩子的拼写薄弱规律并生成专属处方关。',
+          }),
+        ),
+      );
+      if (diag.prescriptionWordIds.length >= 2) {
+        const rxBtn = el('button', {
+          className: 'wg-btn wg-btn-sm wg-btn-primary',
+          text: `⚔️ 一键开练处方关 (${diag.prescriptionWordIds.length}词)`,
+          attrs: { type: 'button' },
+        });
+        rxBtn.addEventListener('click', () => {
+          const lvl = buildPrescriptionLevel(
+            engine,
+            diag.prescriptionWordIds,
+            diag.patterns[0]?.title || '拼写错因处方',
+          );
+          if (lvl) actions.startBattle(lvl.id);
+        });
+        dHead.appendChild(rxBtn);
+      }
+      diagCard.appendChild(dHead);
+
+      if (diag.patterns.length > 0) {
+        const maxCnt = Math.max(1, diag.patterns[0].count);
+        const list = el('div', { css: 'display:flex;flex-direction:column;gap:10px;margin-top:8px;' });
+        for (const pat of diag.patterns) {
+          const pct = Math.max(18, Math.round((pat.count / maxCnt) * 100));
+          const pBox = el('div', {
+            css: 'background:var(--wg-surface-alt);border:2px solid var(--wg-border-soft);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;',
+          });
+          const top = el(
+            'div',
+            { css: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;' },
+            el('div', { css: 'font-size:14px;font-weight:800;', text: `${pat.icon} ${pat.title}` }),
+            el('div', { css: 'font-size:12px;font-weight:700;color:var(--wg-accent);', text: `涉及 ${pat.wordIds.length} 词` }),
+          );
+          const barWrap = el('div', {
+            css: 'height:7px;border-radius:999px;background:var(--wg-surface-soft);overflow:hidden;',
+          });
+          barWrap.appendChild(
+            el('div', { css: `height:100%;width:${pct}%;background:var(--wg-accent);border-radius:999px;` }),
+          );
+          const tip = el('div', { css: 'font-size:12px;color:var(--wg-ink-soft);line-height:1.45;', text: `💡 ${pat.tip}` });
+          const exRow = el('div', { className: 'wg-chip-row' });
+          for (const ex of pat.examples.slice(0, 5)) {
+            const cleanZh = ex.zh.slice(0, 7).replace(/[;；、，,\s]+$/, '');
+            const label = ex.typed ? `${ex.en} (曾拼 ${ex.typed})` : `${ex.en} · ${cleanZh}`;
+            const chip = el('button', { className: 'wg-chip', text: label, attrs: { type: 'button' } });
+            chip.addEventListener('click', () => ctx().platform.speech.say(ex.en, { interrupt: true }));
+            exRow.appendChild(chip);
+          }
+          if (pat.wordIds.length >= 2) {
+            const subRx = el('button', {
+              className: 'wg-chip',
+              css: 'background:var(--wg-sun-soft);color:var(--wg-ink);border-color:var(--wg-border);',
+              text: '▶ 专攻此项',
+              attrs: { type: 'button' },
+            });
+            subRx.addEventListener('click', () => {
+              const lvl = buildPrescriptionLevel(engine, pat.wordIds, pat.title);
+              if (lvl) actions.startBattle(lvl.id);
+            });
+            exRow.appendChild(subRx);
+          }
+          pBox.append(top, barWrap, tip, exRow);
+          list.appendChild(pBox);
+        }
+        diagCard.appendChild(list);
+      }
+      wrap.appendChild(diagCard);
+
       // Parent & Tools Action Bar
       const toolsCard = el('div', { className: 'wg-card' });
       toolsCard.appendChild(el('div', { css: 'font-size:15px;font-weight:800;margin-bottom:10px;', text: '家长工具与设备设置' }));
@@ -488,6 +577,7 @@ export function renderGrowthView(
         b.addEventListener('click', onClick);
         btnRow.appendChild(b);
       };
+      addTool('👩‍🏫 班群听写工作台', 'wg-btn-green', () => navigateDomView('workbench'));
       addTool('🖨️ 打印 A4 错词卷', 'wg-btn-primary', () => openPrintableWorksheet());
       addTool('🖼️ 每周战报 PNG', 'wg-btn-sun', () => openWeeklyPosterDialog());
       addTool('🎯 亲子约定目标', '', () => openParentGoalDialog(() => rerender()));

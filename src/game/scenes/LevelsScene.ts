@@ -22,6 +22,7 @@ import { isUnitCompleted, petState, wordCardState } from '../../core/rewards';
 import { wordById } from '../../core/content/words';
 import { track } from '../analytics';
 import { ctx } from '../context';
+import { navigateDomView } from '../ui/app-shell';
 import {
   drawBackdrop,
   drawBoard,
@@ -136,7 +137,7 @@ export class LevelsScene extends Phaser.Scene {
       200,
       52,
       engine.data.placement ? '重新测水平' : '水平测试',
-      () => this.scene.start('placement'),
+      () => navigateDomView('placement'),
       { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 21 },
     );
 

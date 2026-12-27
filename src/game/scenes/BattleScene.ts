@@ -1455,6 +1455,8 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'spellFail': {
         haptic([30, 40, 30]);
+        const failW = wordById(ev.wordId);
+        ctx().engine.recordMistake(ev.wordId, failW.en, '', ctx().platform.now());
         const view = this.views.get(ev.monsterId);
         this.views.delete(ev.monsterId);
         if (view) {

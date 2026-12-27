@@ -258,12 +258,12 @@ export class MenuScene extends Phaser.Scene {
           textColor: PALETTE.ink,
           fontSize: 19,
         });
-        makeButton(this, subX0 + (subW + subGap), subY, subW, 56, '图鉴', () => { if (!navigateDomView('growth-wordbook')) this.scene.start('wordbook'); }, {
+        makeButton(this, subX0 + (subW + subGap), subY, subW, 56, '图鉴', () => navigateDomView('growth-wordbook'), {
           fill: PALETTE.board,
           textColor: PALETTE.ink,
           fontSize: 19,
         });
-        makeButton(this, subX0 + (subW + subGap) * 2, subY, subW, 56, placeLabel, () => this.scene.start('placement'), {
+        makeButton(this, subX0 + (subW + subGap) * 2, subY, subW, 56, placeLabel, () => navigateDomView('placement'), {
           fill: PALETTE.sun,
           textColor: PALETTE.ink,
           fontSize: 19,
@@ -314,12 +314,12 @@ export class MenuScene extends Phaser.Scene {
           textColor: PALETTE.ink,
           fontSize: 20,
         });
-        makeButton(this, subX0 + (subW + subGap), row2Y, subW, 52, '单词图鉴', () => { if (!navigateDomView('growth-wordbook')) this.scene.start('wordbook'); }, {
+        makeButton(this, subX0 + (subW + subGap), row2Y, subW, 52, '单词图鉴', () => navigateDomView('growth-wordbook'), {
           fill: PALETTE.board,
           textColor: PALETTE.ink,
           fontSize: 20,
         });
-        makeButton(this, subX0 + (subW + subGap) * 2, row2Y, subW, 52, placeLabel, () => this.scene.start('placement'), {
+        makeButton(this, subX0 + (subW + subGap) * 2, row2Y, subW, 52, placeLabel, () => navigateDomView('placement'), {
           fill: PALETTE.sun,
           textColor: PALETTE.ink,
           fontSize: 20,
@@ -347,12 +347,12 @@ export class MenuScene extends Phaser.Scene {
         textColor: PALETTE.ink,
         fontSize: 19,
       });
-      makeButton(this, subX0 + (subW + subGap), subY, subW, 58, placeLabel, () => this.scene.start('placement'), {
+      makeButton(this, subX0 + (subW + subGap), subY, subW, 58, placeLabel, () => navigateDomView('placement'), {
         fill: PALETTE.sun,
         textColor: PALETTE.ink,
         fontSize: 19,
       });
-      makeButton(this, subX0 + (subW + subGap) * 2, subY, subW, 58, '图鉴', () => { if (!navigateDomView('growth-wordbook')) this.scene.start('wordbook'); }, {
+      makeButton(this, subX0 + (subW + subGap) * 2, subY, subW, 58, '图鉴', () => navigateDomView('growth-wordbook'), {
         fill: PALETTE.board,
         textColor: PALETTE.ink,
         fontSize: 19,
@@ -379,12 +379,12 @@ export class MenuScene extends Phaser.Scene {
         textColor: PALETTE.ink,
         fontSize: 20,
       });
-      makeButton(this, subX0 + (subW + subGap), row2Y, subW, 52, placeLabel, () => this.scene.start('placement'), {
+      makeButton(this, subX0 + (subW + subGap), row2Y, subW, 52, placeLabel, () => navigateDomView('placement'), {
         fill: PALETTE.sun,
         textColor: PALETTE.ink,
         fontSize: 20,
       });
-      makeButton(this, subX0 + (subW + subGap) * 2, row2Y, subW, 52, '单词图鉴', () => { if (!navigateDomView('growth-wordbook')) this.scene.start('wordbook'); }, {
+      makeButton(this, subX0 + (subW + subGap) * 2, row2Y, subW, 52, '单词图鉴', () => navigateDomView('growth-wordbook'), {
         fill: PALETTE.board,
         textColor: PALETTE.ink,
         fontSize: 20,
@@ -416,7 +416,7 @@ export class MenuScene extends Phaser.Scene {
     ctx().platform.music.setMood('calm');
     const topY = portrait ? 50 : 34;
     makeButton(this, 84, topY, 128, 44, '学习记录', () => {
-      if (!navigateDomView('growth-stats')) this.scene.start('stats');
+      navigateDomView('growth-stats');
     }, {
       fill: PALETTE.board,
       textColor: PALETTE.ink,
@@ -1000,7 +1000,7 @@ export class MenuScene extends Phaser.Scene {
         icon: 'pencil',
         onClick: () => {
           layer.destroy();
-          this.scene.start('first-letter');
+          navigateDomView('first-letter');
         },
       },
       {
@@ -1010,7 +1010,7 @@ export class MenuScene extends Phaser.Scene {
         icon: 'star',
         onClick: () => {
           layer.destroy();
-          this.scene.start('audio-radio');
+          navigateDomView('audio-radio');
         },
       },
       {
@@ -1043,7 +1043,7 @@ export class MenuScene extends Phaser.Scene {
         icon: 'pencil',
         onClick: () => {
           layer.destroy();
-          this.scene.start('sentence-builder');
+          navigateDomView('sentence-builder');
         },
       },
       {
@@ -1053,7 +1053,7 @@ export class MenuScene extends Phaser.Scene {
         icon: 'tasks',
         onClick: () => {
           layer.destroy();
-          this.scene.start('exam-drill');
+          navigateDomView('exam-drill');
         },
       },
       {
