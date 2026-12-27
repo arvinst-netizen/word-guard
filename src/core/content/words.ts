@@ -4,6 +4,7 @@ import { FLYERS_WORDS } from './flyers';
 import { KET_WORDS } from './ket';
 import { KET_SENTENCES } from './ket-sentences';
 import { PEP_WORD_FIRST_COURSE, PEP_WORDS } from './pep';
+import { PEP_MIDDLE_WORD_FIRST_COURSE, PEP_MIDDLE_WORDS } from './pep-middle';
 import { PET_SENTENCES, PET_WORDS } from './pet';
 import { SH_MIDDLE_WORD_FIRST_COURSE, SH_MIDDLE_WORDS } from './shanghai-middle';
 import { ZHONGKAO_SENTENCES, ZHONGKAO_WORDS } from './zhongkao';
@@ -113,6 +114,19 @@ const pepWords: Word[] = PEP_WORDS.filter(
     !flyersWordSet.has(en),
 ).map((tuple) => makeWord(PEP_WORD_FIRST_COURSE[tuple[0]] ?? 'pep-3a')(tuple));
 
+const pepWordSet = new Set(pepWords.map((w) => w.id));
+
+const pepMiddleWords: Word[] = PEP_MIDDLE_WORDS.filter(
+  ([en]) =>
+    !courseWordSet.has(en) &&
+    !ketWordSet.has(en) &&
+    !petWordSet.has(en) &&
+    !zhongkaoWordSet.has(en) &&
+    !shMiddleWordSet.has(en) &&
+    !flyersWordSet.has(en) &&
+    !pepWordSet.has(en),
+).map((tuple) => makeWord(PEP_MIDDLE_WORD_FIRST_COURSE[tuple[0]] ?? 'pep-7a')(tuple));
+
 export const WORDS: Word[] = [
   ...courseWords,
   ...ketWords,
@@ -121,6 +135,7 @@ export const WORDS: Word[] = [
   ...shMiddleWords,
   ...flyersWords,
   ...pepWords,
+  ...pepMiddleWords,
 ];
 
 for (const word of WORDS) {

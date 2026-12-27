@@ -51,7 +51,7 @@ const CHAPTER_KEY = (route: RouteId) => `levels:chapter:${route}`;
 const ROUTE_LABEL: Record<RouteId, string> = {
   cambridge: '剑桥版',
   shanghai: '沪教版',
-  pep: '人教PEP',
+  pep: '人教版',
 };
 
 export class LevelsScene extends Phaser.Scene {
@@ -260,13 +260,14 @@ export class LevelsScene extends Phaser.Scene {
     const allCourses = coursesForRoute(route);
     const chapters = chaptersForRoute(route);
 
-    // Determine initial Shanghai tab (小学 1-5年级 vs 初中 6-9年级·中考) based on current chapter
+    // Determine initial primary/middle tab for Shanghai or PEP routes based on current chapter
     let activeTab: 'primary' | 'middle' = shTab ?? 'primary';
-    if (route === 'shanghai' && !shTab) {
+    const hasSplitTabs = route === 'shanghai' || route === 'pep';
+    if (hasSplitTabs && !shTab) {
       const curIdx = (this.registry.get(CHAPTER_KEY(route)) as number | undefined) ?? 0;
       const curCourse = chapters[curIdx]?.course ?? '';
-      if (curCourse === 'sh-zhongkao' || /^sh-[6-9][ab]$/.test(curCourse)) {
-        activeTab = 'middle';
+      if (curCourse === 'sh-zhongkao' || /^(sh|pep)-[6-9][ab]$/.test(curCourse)) {
+        if (route === 'shanghai' || /^pep-[7-9][ab]$/.test(curCourse)) activeTab = 'middle';
       }
     }
 
@@ -276,7 +277,12 @@ export class LevelsScene extends Phaser.Scene {
             const isMid = c.id === 'sh-zhongkao' || /^sh-[6-9][ab]$/.test(c.id);
             return activeTab === 'middle' ? isMid : !isMid;
           })
-        : allCourses;
+        : route === 'pep'
+          ? allCourses.filter((c) => {
+              const isMid = /^pep-[7-9][ab]$/.test(c.id);
+              return activeTab === 'middle' ? isMid : !isMid;
+            })
+          : allCourses;
 
     const layer = this.add.container(0, 0).setDepth(100);
     this.overlay = layer;
@@ -284,8 +290,8 @@ export class LevelsScene extends Phaser.Scene {
     const shade = this.add.rectangle(W / 2, H / 2, W, H, 0, 0.35).setInteractive();
     layer.add(shade);
 
-    const isSh = route === 'shanghai';
-    const cols = route === 'cambridge' ? 1 : route === 'pep' ? (portrait ? 2 : 4) : portrait ? 2 : 5;
+    const isSh = hasSplitTabs;
+    const cols = route === 'cambridge' ? 1 : route === 'pep' ? (portrait ? 2 : activeTab === 'middle' ? 3 : 4) : portrait ? 2 : 5;
     const bw = route === 'cambridge' ? 360 : route === 'pep' ? (portrait ? 260 : 216) : portrait ? 260 : 200;
     const rows = Math.ceil(courses.length / cols);
     const tabExtra = isSh ? 64 : 0;
@@ -319,7 +325,7 @@ export class LevelsScene extends Phaser.Scene {
           tabY,
           tabW,
           48,
-          '小学 1–5 年级',
+          route === 'pep' ? '小学 3–6 年级' : '小学 1–5 年级',
           () => switchTab('primary'),
           {
             fill: activeTab === 'primary' ? 0x55a858 : PALETTE.board,
@@ -335,7 +341,7 @@ export class LevelsScene extends Phaser.Scene {
           tabY,
           tabW,
           48,
-          '初中 6–9 年级·中考',
+          route === 'pep' ? '初中 7–9 年级（新版）' : '初中 6–9 年级·中考',
           () => switchTab('middle'),
           {
             fill: activeTab === 'middle' ? 0x4a8fd4 : PALETTE.board,

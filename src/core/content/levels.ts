@@ -2,6 +2,7 @@ import { COURSES_DATA, type CourseDef, type CourseUnitDef } from './courses';
 import { FLYERS_COURSE } from './flyers';
 import { KET_UNITS } from './ket';
 import { PEP_COURSES } from './pep';
+import { PEP_MIDDLE_COURSES } from './pep-middle';
 import { PET_UNITS } from './pet';
 import { SH_MIDDLE_COURSES } from './shanghai-middle';
 import { ZHONGKAO_UNITS } from './zhongkao';
@@ -235,6 +236,7 @@ const ALL_COURSE_DEFS: readonly CourseDef[] = [
   FLYERS_COURSE,
   ...SH_MIDDLE_COURSES,
   ...PEP_COURSES,
+  ...PEP_MIDDLE_COURSES,
 ];
 
 function buildCourseFromDef(id: string): CourseInfo {
@@ -259,10 +261,11 @@ function buildCourseFromDef(id: string): CourseInfo {
   }
   if (id.startsWith('pep-')) {
     const grade = Number(id[4]);
-    const stages = grade <= 4 ? MOVER_STAGES : UPPER_STAGES;
+    const stages = grade <= 4 ? MOVER_STAGES : grade <= 6 ? UPPER_STAGES : CLOZE_STAGES;
+    const prefix = grade <= 6 ? 'PEP ' : '人教';
     return {
       ...def,
-      short: `PEP ${CN_GRADES[grade - 1]}年级${id[5] === 'a' ? '上' : '下'}`,
+      short: `${prefix}${CN_GRADES[grade - 1]}年级${id[5] === 'a' ? '上' : '下'}`,
       stages,
       hearts: grade <= 3 ? 4 : 3,
     };
@@ -322,6 +325,7 @@ export const COURSES: CourseInfo[] = [
   ...SH_MIDDLE_COURSES.map((c) => buildCourseFromDef(c.id)),
   SH_ZHONGKAO_COURSE,
   ...PEP_COURSES.map((c) => buildCourseFromDef(c.id)),
+  ...PEP_MIDDLE_COURSES.map((c) => buildCourseFromDef(c.id)),
 ];
 
 const courseMap = new Map<string, CourseInfo>(COURSES.map((c) => [c.id, c]));

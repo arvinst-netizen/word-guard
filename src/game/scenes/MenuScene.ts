@@ -245,7 +245,7 @@ export class MenuScene extends Phaser.Scene {
           fill: 0x5b8def,
           fontSize: 24,
         });
-        makeButton(this, triX0 + (triW + triGap) * 2, dockTop + 156, triW, 66, '人教PEP', () => goRoute('pep'), {
+        makeButton(this, triX0 + (triW + triGap) * 2, dockTop + 156, triW, 66, '人教版', () => goRoute('pep'), {
           fill: 0x2ea87e,
           fontSize: 23,
         });
@@ -301,7 +301,7 @@ export class MenuScene extends Phaser.Scene {
           fill: 0x5b8def,
           fontSize: 24,
         });
-        makeButton(this, rx0 + (routeW + routeGap) * 2, row1Y, routeW, 72, '人教PEP', () => goRoute('pep'), {
+        makeButton(this, rx0 + (routeW + routeGap) * 2, row1Y, routeW, 72, '人教版', () => goRoute('pep'), {
           fill: 0x2ea87e,
           fontSize: 23,
         });
@@ -337,7 +337,7 @@ export class MenuScene extends Phaser.Scene {
       const triX0 = dockX + 28 + triW / 2;
       makeButton(this, triX0, dockTop + 72, triW, 84, '剑桥版', () => goRoute('cambridge'), { fontSize: 26 });
       makeButton(this, triX0 + triW + triGap, dockTop + 72, triW, 84, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 26 });
-      makeButton(this, triX0 + (triW + triGap) * 2, dockTop + 72, triW, 84, '人教PEP', () => goRoute('pep'), { fill: 0x2ea87e, fontSize: 25 });
+      makeButton(this, triX0 + (triW + triGap) * 2, dockTop + 72, triW, 84, '人教版', () => goRoute('pep'), { fill: 0x2ea87e, fontSize: 25 });
       const subGap = 8;
       const subW = (dockW - 56 - subGap * 3) / 4;
       const subY = dockTop + 168;
@@ -369,7 +369,7 @@ export class MenuScene extends Phaser.Scene {
       const triX0 = dockX + 30 + triW / 2;
       makeButton(this, triX0, row1Y, triW, 78, '剑桥版', () => goRoute('cambridge'), { fontSize: 28 });
       makeButton(this, triX0 + triW + triGap, row1Y, triW, 78, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 28 });
-      makeButton(this, triX0 + (triW + triGap) * 2, row1Y, triW, 78, '人教PEP', () => goRoute('pep'), { fill: 0x2ea87e, fontSize: 27 });
+      makeButton(this, triX0 + (triW + triGap) * 2, row1Y, triW, 78, '人教版', () => goRoute('pep'), { fill: 0x2ea87e, fontSize: 27 });
       const row2Y = dockTop + 144;
       const subGap = 12;
       const subW = (dockW - 60 - subGap * 3) / 4;
