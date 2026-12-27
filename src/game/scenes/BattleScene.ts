@@ -576,10 +576,12 @@ export class BattleScene extends Phaser.Scene {
     this.skillBtn = undefined;
     this.skillG = undefined;
     if (this.battle.startSkill === 'heart') return;
-    const { launcher, portrait, W, field } = this.L;
+    const { launcher, portrait, W, field, base } = this.L;
+    const rad = portrait ? 34 : 36;
     const sx = portrait ? W / 2 + 214 : launcher.x - 4;
-    const sy = portrait ? launcher.y + 20 : Math.min(field.y + field.h - (ctx().engine.data.pet ? 150 : 58), launcher.y + 150);
-    const rad = portrait ? 46 : 36;
+    const sy = portrait
+      ? base.y + 44
+      : Math.min(field.y + field.h - (ctx().engine.data.pet ? 150 : 58), launcher.y + 150);
     const c = this.add.container(sx, sy).setDepth(16);
     this.skillG = this.add.graphics();
     c.add(this.skillG);
@@ -598,7 +600,7 @@ export class BattleScene extends Phaser.Scene {
           0,
           rad + 14,
           isReveal ? '提示' : '冰冻',
-          textStyle(portrait ? 20 : 16, PALETTE.ink, undefined, { stroke: '#fff4dc', strokeThickness: 5 }),
+          textStyle(portrait ? 18 : 16, PALETTE.ink, undefined, { stroke: '#fff4dc', strokeThickness: 5 }),
         )
         .setOrigin(0.5),
     );
@@ -621,7 +623,7 @@ export class BattleScene extends Phaser.Scene {
     const g = this.skillG;
     const btn = this.skillBtn;
     if (!g || !btn) return;
-    const rad = this.L.portrait ? 46 : 36;
+    const rad = this.L.portrait ? 34 : 36;
     const energy = this.battle.energy;
     const ready = this.battle.skillReady;
     const activeCol = this.battle.startSkill === 'reveal' ? 0xf5a623 : 0x48b8f2;
@@ -1702,7 +1704,28 @@ export class BattleScene extends Phaser.Scene {
 
     let py = -ch / 2 + 40;
     if (w.picture) {
-      box.add(makePicture(this, 0, py + 64, w.picture, 120));
+      const picBg = this.add.graphics();
+      picBg.fillStyle(0xfef3c7, 0.7);
+      picBg.fillCircle(0, py + 64, 62);
+      box.add(picBg);
+      if (w.picture.startsWith('art:') && !this.textures.exists(w.picture) && w.basePicture) {
+        const fb = makePicture(this, 0, py + 64, w.basePicture, 86);
+        box.add(fb);
+        const real = makePicture(this, 0, py + 64, w.picture, 120);
+        box.add(real);
+        const check = this.time.addEvent({
+          delay: 60,
+          repeat: 25,
+          callback: () => {
+            if (this.textures.exists(w.picture)) {
+              if (fb.active) fb.destroy();
+              check.remove();
+            }
+          },
+        });
+      } else {
+        box.add(makePicture(this, 0, py + 64, w.picture, 120));
+      }
       py += 140;
     }
     const en = this.add.text(0, py + 36, w.en, textStyle(64, PALETTE.ink, FONT_EN)).setOrigin(0.5);

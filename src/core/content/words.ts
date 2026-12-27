@@ -1,7 +1,9 @@
 import { CONTEXT_SENTENCES, PET_HOMOGRAPHS } from './contexts';
 import { COURSE_WORDS, WORD_FIRST_COURSE, type WordTuple } from './courses';
+import { FLYERS_WORDS } from './flyers';
 import { KET_WORDS } from './ket';
 import { KET_SENTENCES } from './ket-sentences';
+import { PEP_WORD_FIRST_COURSE, PEP_WORDS } from './pep';
 import { PET_SENTENCES, PET_WORDS } from './pet';
 import { SH_MIDDLE_WORD_FIRST_COURSE, SH_MIDDLE_WORDS } from './shanghai-middle';
 import { ZHONGKAO_SENTENCES, ZHONGKAO_WORDS } from './zhongkao';
@@ -88,12 +90,37 @@ const shMiddleWords: Word[] = SH_MIDDLE_WORDS.filter(
     !zhongkaoWordSet.has(en),
 ).map((tuple) => makeWord(SH_MIDDLE_WORD_FIRST_COURSE[tuple[0]] ?? 'sh-6a')(tuple));
 
+const shMiddleWordSet = new Set(shMiddleWords.map((w) => w.id));
+
+const flyersWords: Word[] = FLYERS_WORDS.filter(
+  ([en]) =>
+    !courseWordSet.has(en) &&
+    !ketWordSet.has(en) &&
+    !petWordSet.has(en) &&
+    !zhongkaoWordSet.has(en) &&
+    !shMiddleWordSet.has(en),
+).map(makeWord('yle-flyers'));
+
+const flyersWordSet = new Set(flyersWords.map((w) => w.id));
+
+const pepWords: Word[] = PEP_WORDS.filter(
+  ([en]) =>
+    !courseWordSet.has(en) &&
+    !ketWordSet.has(en) &&
+    !petWordSet.has(en) &&
+    !zhongkaoWordSet.has(en) &&
+    !shMiddleWordSet.has(en) &&
+    !flyersWordSet.has(en),
+).map((tuple) => makeWord(PEP_WORD_FIRST_COURSE[tuple[0]] ?? 'pep-3a')(tuple));
+
 export const WORDS: Word[] = [
   ...courseWords,
   ...ketWords,
   ...petWords,
   ...zhongkaoWords,
   ...shMiddleWords,
+  ...flyersWords,
+  ...pepWords,
 ];
 
 for (const word of WORDS) {

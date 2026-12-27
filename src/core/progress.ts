@@ -38,7 +38,7 @@ export function isLevelUnlocked(level: LevelDef, engine: LearningEngine): boolea
     return prev.length === 0 || engine.levelStars(prev[prev.length - 1].id) > 0;
   }
   return (
-    course.route === 'shanghai' ||
+    course.route !== 'cambridge' ||
     unit === 0 ||
     (plIdx >= 0 && cambridgeUnitIndex(level.course, unit) === plIdx) ||
     engine.levelStars(unitLevelId(level.course, unit - 1, 2)) > 0
@@ -52,7 +52,7 @@ export function isUnitUnlocked(courseId: string, unit: number, engine: LearningE
 
 export function nextPlayableLevel(engine: LearningEngine, route: RouteId = 'cambridge'): LevelDef {
   const all = chaptersForRoute(route).flatMap((c) => c.levels);
-  if (route === 'shanghai') {
+  if (route !== 'cambridge') {
     const played = all.filter((l) => engine.levelStars(l.id) > 0);
     const last = played[played.length - 1];
     const pool = last ? all.filter((l) => l.course === last.course) : all;
@@ -333,9 +333,9 @@ export function continueTarget(
     }
   }
 
-  if (lastUnitLevel && (route === 'shanghai' || !engine.data.placement)) {
+  if (lastUnitLevel && (route !== 'cambridge' || !engine.data.placement)) {
     const all = chaptersForRoute(route).flatMap((c) => c.levels);
-    const pool = route === 'shanghai' ? all.filter((l) => l.course === lastUnitLevel!.course) : all;
+    const pool = route !== 'cambridge' ? all.filter((l) => l.course === lastUnitLevel!.course) : all;
     const idx = pool.findIndex(
       (l) => l.course === lastUnitLevel!.course && l.unit === lastUnitLevel!.unit,
     );

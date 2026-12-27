@@ -58,7 +58,8 @@ export function openSprintPlanDialog(onStartLevel: (levelId: string) => void, on
       for (const c of COURSES) {
         const opt = document.createElement('option');
         opt.value = c.id;
-        opt.textContent = `${c.route === 'shanghai' ? '沪教版' : '剑桥版'} · ${c.title}（${c.units.length} 单元）`;
+        const routeName = c.route === 'shanghai' ? '沪教版' : c.route === 'pep' ? '人教PEP' : '剑桥版';
+        opt.textContent = `${routeName} · ${c.title}（${c.units.length} 单元）`;
         courseSel.appendChild(opt);
       }
       body.appendChild(courseSel);

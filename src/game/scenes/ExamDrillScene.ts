@@ -248,21 +248,25 @@ export class ExamDrillScene extends Phaser.Scene {
       qY += 32;
     }
 
+    const hasSpeaker = Boolean(item.word);
+    const promptX = hasSpeaker ? W / 2 - (portrait ? 28 : 24) : W / 2;
+    const promptWrapW = pw - (hasSpeaker ? (portrait ? 148 : 164) : 76);
+    const promptFontSize = portrait ? (item.prompt.length > 44 ? 30 : 33) : 32;
     const promptText = this.add
       .text(
-        W / 2,
+        promptX,
         qY,
         item.prompt.replace(/___/g, ' ______ '),
-        textStyle(portrait ? 34 : 32, PALETTE.ink, FONT_EN, {
+        textStyle(promptFontSize, PALETTE.ink, FONT_EN, {
           align: 'center',
-          wordWrap: { width: pw - 76 },
+          wordWrap: { width: promptWrapW, useAdvancedWrap: true },
         }),
       )
       .setOrigin(0.5);
     layer.add(promptText);
 
     if (item.word) {
-      const spk = makeSpeakerButton(this, x0 + pw - 54, qY, 52, () => {
+      const spk = makeSpeakerButton(this, x0 + pw - 50, qY, 50, () => {
         ctx().platform.speech.say(item.word!, { interrupt: true });
       });
       layer.add(spk);

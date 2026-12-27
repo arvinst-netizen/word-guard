@@ -50,6 +50,7 @@ const CHAPTER_KEY = (route: RouteId) => `levels:chapter:${route}`;
 const ROUTE_LABEL: Record<RouteId, string> = {
   cambridge: '剑桥版',
   shanghai: '沪教版',
+  pep: '人教PEP',
 };
 
 export class LevelsScene extends Phaser.Scene {
@@ -70,7 +71,8 @@ export class LevelsScene extends Phaser.Scene {
 
     const engine = ctx().engine;
     if (data?.route) this.registry.set(ROUTE_KEY, data.route);
-    const route: RouteId = this.registry.get(ROUTE_KEY) === 'shanghai' ? 'shanghai' : 'cambridge';
+    const rawRoute = this.registry.get(ROUTE_KEY);
+    const route: RouteId = rawRoute === 'shanghai' || rawRoute === 'pep' ? rawRoute : 'cambridge';
     const chapters = chaptersForRoute(route);
     let chIdx = this.registry.get(CHAPTER_KEY(route)) as number | undefined;
     if (chIdx === undefined || chIdx < 0 || chIdx >= chapters.length) {
@@ -89,13 +91,14 @@ export class LevelsScene extends Phaser.Scene {
     });
 
     const tabY = portrait ? topY + 64 : topY;
-    const tabW = portrait ? 150 : 176;
-    const tabX0 = portrait ? 16 + tabW / 2 : W / 2 - 40 - 92;
-    (['cambridge', 'shanghai'] as const).forEach((r, i) => {
+    const tabW = portrait ? 112 : 136;
+    const tabGap = portrait ? 6 : 10;
+    const tabX0 = portrait ? 16 + tabW / 2 : W / 2 - 140 - (tabW + tabGap);
+    (['cambridge', 'shanghai', 'pep'] as const).forEach((r, i) => {
       const active = r === route;
       makeButton(
         this,
-        tabX0 + i * (tabW + 8),
+        tabX0 + i * (tabW + tabGap),
         tabY,
         tabW,
         52,
@@ -106,7 +109,7 @@ export class LevelsScene extends Phaser.Scene {
             this.scene.restart({});
           }
         },
-        { fill: active ? PALETTE.carrot : PALETTE.board, textColor: active ? PALETTE.white : PALETTE.ink, fontSize: 22 },
+        { fill: active ? PALETTE.carrot : PALETTE.board, textColor: active ? PALETTE.white : PALETTE.ink, fontSize: portrait ? 19 : 21 },
       );
     });
 
@@ -174,13 +177,13 @@ export class LevelsScene extends Phaser.Scene {
 
     makeButton(
       this,
-      portrait ? 16 + tabW * 2 + 16 + 66 : W / 2 + arrowDist + 120,
+      portrait ? 16 + tabW * 3 + tabGap * 2 + 8 + 52 : W / 2 + arrowDist + 120,
       portrait ? tabY : headY,
-      portrait ? 124 : 136,
+      portrait ? 104 : 136,
       50,
       route === 'cambridge' ? '选级别' : '选年级',
       () => this.showPicker(route),
-      { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 21 },
+      { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: portrait ? 19 : 21 },
     );
 
     this.drawChapter(chapter, headY + 64, chIdx);
@@ -280,12 +283,12 @@ export class LevelsScene extends Phaser.Scene {
     layer.add(shade);
 
     const isSh = route === 'shanghai';
-    const cols = route === 'cambridge' ? 1 : portrait ? 2 : 5;
-    const bw = route === 'cambridge' ? 360 : portrait ? 260 : 200;
+    const cols = route === 'cambridge' ? 1 : route === 'pep' ? (portrait ? 2 : 4) : portrait ? 2 : 5;
+    const bw = route === 'cambridge' ? 360 : route === 'pep' ? (portrait ? 260 : 216) : portrait ? 260 : 200;
     const rows = Math.ceil(courses.length / cols);
     const tabExtra = isSh ? 64 : 0;
     const pw = cols * bw + (cols - 1) * 18 + 60;
-    const ph = rows * 72 + (rows - 1) * 18 + 150 + tabExtra;
+    const ph = rows * 72 + (rows - 1) * 18 + 186 + tabExtra;
     const g = this.add.graphics();
     drawBoard(g, W / 2 - pw / 2, H / 2 - ph / 2, pw, ph, 24);
     layer.add(g);
@@ -370,7 +373,7 @@ export class LevelsScene extends Phaser.Scene {
         ),
       );
     });
-    layer.add(makeButton(this, W / 2, H / 2 + ph / 2 - 6, 140, 48, '关闭', close, { fill: PALETTE.carrot, fontSize: 22 }));
+    layer.add(makeButton(this, W / 2, H / 2 + ph / 2 - 42, 150, 48, '关闭', close, { fill: PALETTE.carrot, fontSize: 22 }));
   }
 
   private drawChapter(chapter: ChapterDef, topY: number, chIdx = 0): void {
@@ -379,7 +382,7 @@ export class LevelsScene extends Phaser.Scene {
     const portrait = isPortrait(this);
     const engine = ctx().engine;
     const n = chapter.units.length;
-    const botY = H - (engine.data.placement || chapter.route === 'shanghai' ? 20 : 58);
+    const botY = H - (engine.data.placement || chapter.route !== 'cambridge' ? 20 : 58);
     const biome = MAP_BIOMES[chIdx % MAP_BIOMES.length];
 
     const bg = this.add.graphics();
@@ -594,7 +597,7 @@ export class LevelsScene extends Phaser.Scene {
     const pw = Math.min(W - 32, 600);
     const rows = Math.ceil(stages.length / 2);
     const dictLvl = dictationLevel(courseId, unit);
-    const isSh = course.route === 'shanghai';
+    const isSh = course.route !== 'cambridge';
     const ph = 150 + rows * 74 + 64 + 96 + (dictLvl ? 56 : 0) + (isSh ? 50 : 0);
     const x0 = W / 2 - pw / 2;
     const y0 = H / 2 - ph / 2;

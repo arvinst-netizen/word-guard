@@ -1,12 +1,14 @@
 import { COURSES_DATA, type CourseDef, type CourseUnitDef } from './courses';
+import { FLYERS_COURSE } from './flyers';
 import { KET_UNITS } from './ket';
+import { PEP_COURSES } from './pep';
 import { PET_UNITS } from './pet';
 import { SH_MIDDLE_COURSES } from './shanghai-middle';
 import { ZHONGKAO_UNITS } from './zhongkao';
 import { registerCustomWord, wordById } from './words';
 
 export type LevelMode = 'listen' | 'reverse' | 'spell';
-export type RouteId = 'cambridge' | 'shanghai';
+export type RouteId = 'cambridge' | 'shanghai' | 'pep';
 
 export interface StageTemplate {
   stage: number;
@@ -228,7 +230,12 @@ const CLOZE_STAGES: StageTemplate[] = UPPER_STAGES.map((s) =>
 
 const MIN_SPELLABLE = 4;
 const CN_GRADES = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
-const ALL_COURSE_DEFS: readonly CourseDef[] = [...COURSES_DATA, ...SH_MIDDLE_COURSES];
+const ALL_COURSE_DEFS: readonly CourseDef[] = [
+  ...COURSES_DATA,
+  FLYERS_COURSE,
+  ...SH_MIDDLE_COURSES,
+  ...PEP_COURSES,
+];
 
 function buildCourseFromDef(id: string): CourseInfo {
   const def = ALL_COURSE_DEFS.find((c) => c.id === id);
@@ -250,8 +257,21 @@ function buildCourseFromDef(id: string): CourseInfo {
       hearts: grade <= 2 ? 4 : 3,
     };
   }
+  if (id.startsWith('pep-')) {
+    const grade = Number(id[4]);
+    const stages = grade <= 4 ? MOVER_STAGES : UPPER_STAGES;
+    return {
+      ...def,
+      short: `PEP ${CN_GRADES[grade - 1]}年级${id[5] === 'a' ? '上' : '下'}`,
+      stages,
+      hearts: grade <= 3 ? 4 : 3,
+    };
+  }
   if (id === 'yle-starters') {
     return { ...def, short: 'Starters', stages: STARTER_STAGES, hearts: 4 };
+  }
+  if (id === 'yle-flyers') {
+    return { ...def, short: 'Flyers', stages: UPPER_STAGES, hearts: 3 };
   }
   return { ...def, short: 'Movers', stages: MOVER_STAGES, hearts: 3 };
 }
@@ -295,11 +315,13 @@ const SH_ZHONGKAO_COURSE: CourseInfo = {
 export const COURSES: CourseInfo[] = [
   buildCourseFromDef('yle-starters'),
   buildCourseFromDef('yle-movers'),
+  buildCourseFromDef('yle-flyers'),
   KET_COURSE,
   PET_COURSE,
   ...COURSES_DATA.filter((c) => c.route === 'shanghai').map((c) => buildCourseFromDef(c.id)),
   ...SH_MIDDLE_COURSES.map((c) => buildCourseFromDef(c.id)),
   SH_ZHONGKAO_COURSE,
+  ...PEP_COURSES.map((c) => buildCourseFromDef(c.id)),
 ];
 
 const courseMap = new Map<string, CourseInfo>(COURSES.map((c) => [c.id, c]));

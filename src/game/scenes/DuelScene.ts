@@ -19,7 +19,7 @@ import {
 } from '../theme';
 import { makeButton, makeSpeakerButton } from '../ui/widgets';
 
-type DuelPool = 'seen' | 'yle-starters' | 'yle-movers' | 'ket' | 'sh-zhongkao';
+type DuelPool = 'seen' | 'yle-starters' | 'yle-movers' | 'yle-flyers' | 'ket' | 'sh-zhongkao';
 
 interface DuelQuestion {
   word: Word;
@@ -31,6 +31,7 @@ const POOL_OPTIONS: { id: DuelPool; label: string }[] = [
   { id: 'seen', label: '已学过的词' },
   { id: 'yle-starters', label: 'Starters' },
   { id: 'yle-movers', label: 'Movers' },
+  { id: 'yle-flyers', label: 'Flyers' },
   { id: 'ket', label: 'KET' },
   { id: 'sh-zhongkao', label: '上海中考' },
 ];
@@ -132,9 +133,9 @@ export class DuelScene extends Phaser.Scene {
     });
 
     const pw = Math.min(W - 36, 680);
-    const ph = portrait ? 610 : 540;
+    const ph = portrait ? 620 : 570;
     const x0 = W / 2 - pw / 2;
-    const y0 = H / 2 - ph / 2 + (portrait ? 20 : 12);
+    const y0 = H / 2 - ph / 2 + (portrait ? 16 : 10);
     const g = this.add.graphics();
     drawBoard(g, x0, y0, pw, ph, 26);
     this.layer.add(g);
@@ -152,13 +153,13 @@ export class DuelScene extends Phaser.Scene {
     );
 
     this.layer.add(this.add.text(x0 + 30, y0 + 138, '选词库', textStyle(22)).setOrigin(0, 0.5));
-    const pCols = portrait ? 3 : 5;
+    const pCols = 3;
     const pBtnW = Math.floor((pw - 60 - (pCols - 1) * 10) / pCols);
     POOL_OPTIONS.forEach((opt, i) => {
       const col = i % pCols;
       const row = Math.floor(i / pCols);
       const bx = x0 + 30 + col * (pBtnW + 10) + pBtnW / 2;
-      const by = y0 + 184 + row * 54;
+      const by = y0 + 184 + row * 56;
       const active = this.pool === opt.id;
       this.layer.add(
         makeButton(
@@ -177,7 +178,7 @@ export class DuelScene extends Phaser.Scene {
       );
     });
 
-    const secY = y0 + (portrait ? 298 : 256);
+    const secY = y0 + 308;
     this.layer.add(this.add.text(x0 + 30, secY, '题数', textStyle(22)).setOrigin(0, 0.5));
     [10, 15].forEach((n, i) => {
       const active = this.totalRounds === n;

@@ -40,7 +40,7 @@ export function buildWorldBossLevel(now: number): { level: LevelDef; week: strin
   const seed = (weeklySeedFor(week) ^ 0x5f3759df) >>> 0;
   const rng = createRng(seed);
   const pool = shuffle(
-    WORDS.filter((w) => w.en.length <= 10 && (w.set === 'yle-starters' || w.set === 'yle-movers' || w.set === 'ket')).map((w) => w.id),
+    WORDS.filter((w) => w.en.length <= 10 && (w.set === 'yle-starters' || w.set === 'yle-movers' || w.set === 'yle-flyers' || w.set === 'ket')).map((w) => w.id),
     rng,
   ).slice(0, 40);
 

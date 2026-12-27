@@ -117,13 +117,13 @@ export class WordBookScene extends Phaser.Scene {
     this.add
       .text(
         W / 2,
-        portrait ? 108 : 80,
+        portrait ? 108 : 88,
         `共 10 个主题分册 · 已收集 ${col.lit} / ${BOOK_ENTRIES.length} 张 · 金卡 ${col.gold} 张`,
         textStyle(20, teen ? 0xcbd5e1 : PALETTE.inkSoft),
       )
       .setOrigin(0.5);
 
-    const barY = portrait ? 148 : 114;
+    const barY = portrait ? 148 : 130;
     makeButton(
       this,
       W / 2 - (portrait ? 112 : 120),
@@ -153,12 +153,12 @@ export class WordBookScene extends Phaser.Scene {
 
     const cols = portrait ? 2 : 5;
     const cw = portrait ? 320 : 230;
-    const ch = portrait ? 138 : 194;
+    const ch = portrait ? 138 : 210;
     const gapX = portrait ? 18 : 16;
-    const gapY = portrait ? 14 : 14;
+    const gapY = portrait ? 14 : 18;
     const gridW = cols * cw + (cols - 1) * gapX;
     const x0 = (W - gridW) / 2;
-    const y0 = portrait ? 184 : 148;
+    const y0 = portrait ? 184 : 172;
 
     ALBUM_THEMES.forEach((t, idx) => {
       const colIdx = idx % cols;

@@ -6,7 +6,7 @@ export interface CourseUnitDef {
 export interface CourseDef {
   id: string;
   title: string;
-  route: 'cambridge' | 'shanghai';
+  route: 'cambridge' | 'shanghai' | 'pep';
   edition: string;
   source: string;
   units: CourseUnitDef[];

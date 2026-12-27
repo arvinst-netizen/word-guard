@@ -35,7 +35,7 @@ export function buildWeeklyLevel(weekKey: string): { level: LevelDef; seed: numb
   const rng = createRng(seed);
   // 精选全年龄友好且含丰富插画的高频词库，按同种子洗牌出 48 词池
   const corePool = WORDS.filter(
-    (w) => (w.set === 'yle-starters' || w.set === 'yle-movers' || w.set === 'ket') && w.en.length <= 10,
+    (w) => (w.set === 'yle-starters' || w.set === 'yle-movers' || w.set === 'yle-flyers' || w.set === 'ket') && w.en.length <= 10,
   ).map((w) => w.id);
   const picked = shuffle([...corePool], rng).slice(0, 48);
 

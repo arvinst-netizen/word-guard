@@ -87,8 +87,8 @@ export class MenuScene extends Phaser.Scene {
       g.fillRect(0, grassY + i * H * 0.1 + H * 0.04, W, H * 0.036);
     }
 
-    // 标题区：单词守卫 + 3.0 金色徽章
-    const titleY = portrait ? H * 0.145 : 108;
+    // 标题区：单词守卫 + 金色版本徽章
+    const titleY = portrait ? H * 0.145 : 118;
     const titleGroup = this.add.container(W / 2, titleY);
     const title = this.add
       .text(
@@ -230,15 +230,21 @@ export class MenuScene extends Phaser.Scene {
             : { fontSize: 32, icon: 'play', subtitle: contSub },
         );
         this.tweens.add({ targets: contBtn, scale: 1.03, duration: 760, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        const halfW = (dockW - 72) / 2;
-        makeButton(this, W / 2 - halfW / 2 - 8, dockTop + 156, halfW, 66, '剑桥版', () => goRoute('cambridge'), {
+        const triGap = 8;
+        const triW = (dockW - 56 - triGap * 2) / 3;
+        const triX0 = dockX + 28 + triW / 2;
+        makeButton(this, triX0, dockTop + 156, triW, 66, '剑桥版', () => goRoute('cambridge'), {
           fill: 0xffb26b,
           textColor: PALETTE.ink,
-          fontSize: 28,
+          fontSize: 24,
         });
-        makeButton(this, W / 2 + halfW / 2 + 8, dockTop + 156, halfW, 66, '沪教版', () => goRoute('shanghai'), {
+        makeButton(this, triX0 + triW + triGap, dockTop + 156, triW, 66, '沪教版', () => goRoute('shanghai'), {
           fill: 0x5b8def,
-          fontSize: 28,
+          fontSize: 24,
+        });
+        makeButton(this, triX0 + (triW + triGap) * 2, dockTop + 156, triW, 66, '人教PEP', () => goRoute('pep'), {
+          fill: 0x2ea87e,
+          fontSize: 23,
         });
         const subGap = 8;
         const subW = (dockW - 56 - subGap * 3) / 4;
@@ -266,27 +272,35 @@ export class MenuScene extends Phaser.Scene {
         });
       } else {
         const row1Y = dockTop + 60;
+        const contW = 296;
+        const routeGap = 12;
+        const routeW = (dockW - 60 - contW - routeGap * 3) / 3;
         const contBtn = makeButton(
           this,
-          W / 2,
+          dockX + 30 + contW / 2,
           row1Y,
-          324,
+          contW,
           80,
           contLabel,
           onContinue,
           lim.over
-            ? { fontSize: 30, fill: 0x8fc98f }
-            : { fontSize: 30, icon: 'play', subtitle: contSub },
+            ? { fontSize: 28, fill: 0x8fc98f }
+            : { fontSize: 28, icon: 'play', subtitle: contSub },
         );
         this.tweens.add({ targets: contBtn, scale: 1.03, duration: 760, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        makeButton(this, W / 2 - 288, row1Y, 218, 72, '剑桥版', () => goRoute('cambridge'), {
+        const rx0 = dockX + 30 + contW + routeGap + routeW / 2;
+        makeButton(this, rx0, row1Y, routeW, 72, '剑桥版', () => goRoute('cambridge'), {
           fill: 0xffb26b,
           textColor: PALETTE.ink,
-          fontSize: 28,
+          fontSize: 24,
         });
-        makeButton(this, W / 2 + 288, row1Y, 218, 72, '沪教版', () => goRoute('shanghai'), {
+        makeButton(this, rx0 + routeW + routeGap, row1Y, routeW, 72, '沪教版', () => goRoute('shanghai'), {
           fill: 0x5b8def,
-          fontSize: 28,
+          fontSize: 24,
+        });
+        makeButton(this, rx0 + (routeW + routeGap) * 2, row1Y, routeW, 72, '人教PEP', () => goRoute('pep'), {
+          fill: 0x2ea87e,
+          fontSize: 23,
         });
         const row2Y = dockTop + 144;
         const subGap = 12;
@@ -315,9 +329,12 @@ export class MenuScene extends Phaser.Scene {
         });
       }
     } else if (portrait) {
-      const halfW = (dockW - 72) / 2;
-      makeButton(this, W / 2 - halfW / 2 - 8, dockTop + 72, halfW, 84, '剑桥版', () => goRoute('cambridge'), { fontSize: 32 });
-      makeButton(this, W / 2 + halfW / 2 + 8, dockTop + 72, halfW, 84, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 32 });
+      const triGap = 8;
+      const triW = (dockW - 56 - triGap * 2) / 3;
+      const triX0 = dockX + 28 + triW / 2;
+      makeButton(this, triX0, dockTop + 72, triW, 84, '剑桥版', () => goRoute('cambridge'), { fontSize: 26 });
+      makeButton(this, triX0 + triW + triGap, dockTop + 72, triW, 84, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 26 });
+      makeButton(this, triX0 + (triW + triGap) * 2, dockTop + 72, triW, 84, '人教PEP', () => goRoute('pep'), { fill: 0x2ea87e, fontSize: 25 });
       const subGap = 8;
       const subW = (dockW - 56 - subGap * 3) / 4;
       const subY = dockTop + 168;
@@ -344,8 +361,12 @@ export class MenuScene extends Phaser.Scene {
       });
     } else {
       const row1Y = dockTop + 60;
-      makeButton(this, W / 2 - 178, row1Y, 326, 78, '剑桥版', () => goRoute('cambridge'), { fontSize: 32 });
-      makeButton(this, W / 2 + 178, row1Y, 326, 78, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 32 });
+      const triGap = 14;
+      const triW = (dockW - 60 - triGap * 2) / 3;
+      const triX0 = dockX + 30 + triW / 2;
+      makeButton(this, triX0, row1Y, triW, 78, '剑桥版', () => goRoute('cambridge'), { fontSize: 28 });
+      makeButton(this, triX0 + triW + triGap, row1Y, triW, 78, '沪教版', () => goRoute('shanghai'), { fill: 0x5b8def, fontSize: 28 });
+      makeButton(this, triX0 + (triW + triGap) * 2, row1Y, triW, 78, '人教PEP', () => goRoute('pep'), { fill: 0x2ea87e, fontSize: 27 });
       const row2Y = dockTop + 144;
       const subGap = 12;
       const subW = (dockW - 60 - subGap * 3) / 4;
@@ -390,7 +411,7 @@ export class MenuScene extends Phaser.Scene {
 
     // 极简顶栏（左 2 + 中档案胶囊 + 右 2，横竖屏均零重叠）
     ctx().platform.music.setMood('calm');
-    const topY = portrait ? 50 : 40;
+    const topY = portrait ? 50 : 34;
     makeButton(this, 84, topY, 128, 44, '学习记录', () => this.scene.start('stats'), {
       fill: PALETTE.board,
       textColor: PALETTE.ink,
@@ -409,7 +430,7 @@ export class MenuScene extends Phaser.Scene {
       topY,
       portrait ? 154 : 186,
       42,
-      `${synced ? '☁️ ' : '👤 '}${activeName} ▾`,
+      `${synced ? '☁ ' : teen ? '✦ ' : '👤 '}${activeName} ▾`,
       () => this.showProfilesPanel(),
       {
         fill: teen ? 0x334155 : 0xfff8e8,
@@ -810,7 +831,7 @@ export class MenuScene extends Phaser.Scene {
     const engine = ctx().engine;
     const portrait = isPortrait(this);
     const pw = Math.min(viewW(this) - 24, portrait ? 660 : 900);
-    const ph = Math.min(viewH(this) - 24, portrait ? 780 : 580);
+    const ph = Math.min(viewH(this) - 24, portrait ? 790 : 628);
     const { layer, x0, y0, cx } = this.openPanel(pw, ph, '特训与挑战中心');
 
     const towers = defenseTowers(engine);
@@ -862,8 +883,8 @@ export class MenuScene extends Phaser.Scene {
 
     const playModes: { title: string; desc: string; fill: number; icon: IconName; onClick: () => void }[] = [
       {
-        title: '⚡ 3 分钟速通',
-        desc: '精选 8 词快节奏守城，上学前/睡前快速保连胜',
+        title: '3 分钟速通',
+        desc: '精选 8 词极速守城，上学前/睡前快速保连胜',
         fill: 0xdcfce7,
         icon: 'bolt',
         onClick: () => {
@@ -1049,8 +1070,8 @@ export class MenuScene extends Phaser.Scene {
     const gapX = 12;
     const gapY = 10;
     const cw = (pw - 44 - gapX) / cols;
-    const ch = portrait ? 132 : 90;
-    const startY = y0 + 144;
+    const ch = portrait ? 132 : 88;
+    const startY = y0 + 142;
 
     modes.forEach((m, i) => {
       const col = i % cols;
@@ -1074,7 +1095,14 @@ export class MenuScene extends Phaser.Scene {
       );
       card.add(
         this.add
-          .text(-cw / 2 + (portrait ? 20 : 64), portrait ? 24 : 20, m.desc, textStyle(14, PALETTE.inkSoft, undefined, { wordWrap: { width: cw - (portrait ? 36 : 80) } }))
+          .text(
+            -cw / 2 + (portrait ? 18 : 64),
+            portrait ? 24 : 20,
+            m.desc,
+            textStyle(14, PALETTE.inkSoft, undefined, {
+              wordWrap: { width: cw - (portrait ? 36 : 80), useAdvancedWrap: true },
+            }),
+          )
           .setOrigin(0, 0.5),
       );
 
@@ -1089,7 +1117,7 @@ export class MenuScene extends Phaser.Scene {
       layer.add(card);
     });
 
-    layer.add(makeButton(this, cx, y0 + ph - 36, 150, 46, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
+    layer.add(makeButton(this, cx, y0 + ph - 40, 150, 46, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
   }
 
   private showRest(): void {

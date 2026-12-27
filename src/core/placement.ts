@@ -17,11 +17,13 @@ const BANDS: string[][] = (() => {
   const seen = new Set(starters);
   const movers = [...new Set(courseWordsFlat('yle-movers'))].filter((w) => !seen.has(w));
   movers.forEach((w) => seen.add(w));
+  const flyers = [...new Set(courseWordsFlat('yle-flyers'))].filter((w) => !seen.has(w));
+  flyers.forEach((w) => seen.add(w));
 
   const ket = KET_UNITS.flat().filter((w) => !seen.has(w));
-  const out: string[][] = [starters, movers];
-  const ketStep = Math.ceil(ket.length / 5);
-  for (let i = 0; i < 5; i++) out.push(ket.slice(i * ketStep, (i + 1) * ketStep));
+  const out: string[][] = [starters, movers, flyers];
+  const ketStep = Math.ceil(ket.length / 4);
+  for (let i = 0; i < 4; i++) out.push(ket.slice(i * ketStep, (i + 1) * ketStep));
 
   const pet = PET_UNITS.flat();
   const petStep = Math.ceil(pet.length / 3);
@@ -33,7 +35,8 @@ const BANDS: string[][] = (() => {
 export function placementStart(band: number): { course: string; unit: number } {
   if (band <= 0) return { course: 'yle-starters', unit: 0 };
   if (band === 1) return { course: 'yle-movers', unit: 0 };
-  if (band <= 6) return { course: 'ket', unit: Math.floor(((band - 2) / 5) * KET_UNITS.length) };
+  if (band === 2) return { course: 'yle-flyers', unit: 0 };
+  if (band <= 6) return { course: 'ket', unit: Math.floor(((band - 3) / 4) * KET_UNITS.length) };
   return { course: 'pet', unit: Math.floor(((band - 7) / 3) * PET_UNITS.length) };
 }
 
@@ -42,10 +45,10 @@ export function placementLabel(band: number): string {
     [
       '剑桥 Starters',
       '剑桥 Movers',
+      '剑桥 Flyers',
       'KET 入门',
       'KET 基础',
       'KET 进阶',
-      'KET 提高',
       'KET 冲刺',
       'PET 入门',
       'PET 进阶',

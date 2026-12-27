@@ -63,12 +63,12 @@ export function openCustomDictationDialog(onStart: (levelId: string) => void): v
 
   const textarea = el(
     'textarea',
-    'width:100%;min-height:130px;font-size:16px;border:2px solid #c9b99c;border-radius:10px;padding:10px;box-sizing:border-box;background:#fff;color:#4a3426;font-family:inherit;resize:vertical;-webkit-user-select:text;user-select:text;',
+    'width:100%;min-height:146px;line-height:1.45;font-size:16px;border:2px solid #c9b99c;border-radius:10px;padding:10px;box-sizing:border-box;background:#fff;color:#4a3426;font-family:inherit;resize:vertical;-webkit-user-select:text;user-select:text;',
   );
   textarea.autocomplete = 'off';
   textarea.autocapitalize = 'off';
   textarea.spellcheck = false;
-  textarea.placeholder = '例如：\napple 苹果\nbanana 香蕉\numbrella 雨伞\n或者直接贴一串：hospital, library, museum, science';
+  textarea.placeholder = '例如：\napple 苹果\nbanana 香蕉\n或直接贴：hospital, library, museum';
   box.appendChild(textarea);
 
   const modeRow = el('div', 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;');
