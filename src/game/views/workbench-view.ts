@@ -227,7 +227,9 @@ export function renderWorkbenchView(
       const course = COURSES.find((c) => c.id === selectedCourseId);
       if (!course) return;
       const lvls = unitLevels(course.id, selectedUnit);
-      const wordIds = [...new Set(lvls.flatMap((l) => l.wordIds))].slice(0, 30);
+      const wordIds = [...new Set(lvls.flatMap((l) => l.wordIds))]
+        .filter((id) => wordById(id).spellable)
+        .slice(0, 30);
       const lines = wordIds.map((id) => {
         const w = wordById(id);
         return `${w.en} ${w.short}`;

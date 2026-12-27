@@ -529,12 +529,23 @@ export function parseCustomWordList(raw: string): CustomWordEntry[] {
     .filter(Boolean);
   for (const line of lines) {
     const cleaned = line.replace(/^\d+[.)、\s]+/, '').trim();
-    const pair = cleaned.match(/^([a-zA-Z]{2,16})\s*[:：|\-–—\s]\s*(.+)$/);
-    if (pair && /[\u4e00-\u9fa5]/.test(pair[2])) {
+    const pair = cleaned.match(/^([a-zA-Z]{2,16})\s*[:：|\-–—\s]\s*([\u4e00-\u9fa5].*)$/);
+    if (pair) {
       const w = pair[1].toLowerCase();
       if (!seen.has(w)) {
         seen.add(w);
         out.push({ word: w, zh: pair[2].trim().slice(0, 24) });
+      }
+      continue;
+    }
+    const phrasePair = cleaned.match(/^([a-zA-Z]{2,16}(?:\s+[a-zA-Z]{2,16}){1,2})\s*[:：|\-–—\s]\s*([\u4e00-\u9fa5].*)$/);
+    if (phrasePair) {
+      const parts = phrasePair[1].toLowerCase().split(/\s+/);
+      for (const w of parts) {
+        if (!seen.has(w)) {
+          seen.add(w);
+          out.push({ word: w, zh: phrasePair[2].trim().slice(0, 24) });
+        }
       }
       continue;
     }
