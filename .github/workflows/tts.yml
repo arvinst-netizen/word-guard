@@ -1,5 +1,10 @@
 name: 生成发音
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'audio/texts.json'
+      - '.github/workflows/tts.yml'
   workflow_dispatch:
     inputs:
       mode:
@@ -35,15 +40,22 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: 生成
+      - name: 生成发音（手动单口音或 push 自动双口音增量）
         env:
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
-          MODE: ${{ inputs.mode }}
-          ACCENT: ${{ inputs.accent }}
-          VOICE: ${{ inputs.voice }}
-          TOP_N: ${{ inputs.top_n }}
-          RATE: ${{ inputs.rate }}
-        run: python3 tools/tts.py
+          EVENT_NAME: ${{ github.event_name }}
+          MODE: ${{ inputs.mode || 'full' }}
+          ACCENT: ${{ inputs.accent || 'us' }}
+          VOICE: ${{ inputs.voice || '' }}
+          TOP_N: ${{ inputs.top_n || '0' }}
+          RATE: ${{ inputs.rate || '1.0' }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            MODE=full ACCENT=us VOICE='' TOP_N=0 RATE=1.0 python3 tools/tts.py
+            MODE=full ACCENT=uk VOICE='' TOP_N=0 RATE=1.0 python3 tools/tts.py
+          else
+            python3 tools/tts.py
+          fi
       - name: 提交音频
         if: always()
         run: |
@@ -51,6 +63,6 @@ jobs:
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
           git add audio
           git diff --cached --quiet && echo "没有变化" && exit 0
-          git commit -m "生成发音（${{ inputs.accent }} ${{ inputs.mode }} ${{ inputs.voice || 'default' }}）"
+          git commit -m "生成发音（${{ github.event_name == 'push' && 'us+uk auto' || format('{0} {1} {2}', inputs.accent, inputs.mode, inputs.voice || 'default') }}）"
           git pull --rebase
           git push

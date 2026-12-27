@@ -44,6 +44,8 @@ jobs:
         run: npm test
 
       - name: Build code-split bundle
+        env:
+          SPLIT_BUILD: "1"
         run: npm run build
 
       - name: Assemble static assets for GitHub Pages
