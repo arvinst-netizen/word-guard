@@ -161,6 +161,9 @@ export function setSkin(skin: VisualSkin): void {
   } catch {
     // ignore
   }
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.skin = skin;
+  }
 }
 
 export function isTeenSkin(): boolean {

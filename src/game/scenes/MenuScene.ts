@@ -57,6 +57,7 @@ import {
 } from '../theme';
 import { makeCastle } from '../ui/castle';
 import { isDialogOpen, openTextDialog } from '../ui/dialog';
+import { navigateDomView } from '../ui/app-shell';
 import { makeIcon, type IconName } from '../ui/icons';
 import { MonsterView } from '../ui/monster';
 import { PET_STAGE_SCALES, PetView } from '../ui/pet';
@@ -208,7 +209,9 @@ export class MenuScene extends Phaser.Scene {
     dockG.lineStyle(3.5, teen ? 0x475569 : PALETTE.ink, teen ? 0.9 : 0.85);
     dockG.strokeRoundedRect(dockX, dockTop, dockW, dockH, 26);
 
-    const openMoreModes = () => this.showMoreModes(lim.over);
+    const openMoreModes = () => {
+      if (!navigateDomView('hub')) this.showMoreModes(lim.over);
+    };
     const openDictationDirect = () =>
       openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId }));
 
@@ -255,7 +258,7 @@ export class MenuScene extends Phaser.Scene {
           textColor: PALETTE.ink,
           fontSize: 19,
         });
-        makeButton(this, subX0 + (subW + subGap), subY, subW, 56, '图鉴', () => this.scene.start('wordbook'), {
+        makeButton(this, subX0 + (subW + subGap), subY, subW, 56, '图鉴', () => { if (!navigateDomView('growth-wordbook')) this.scene.start('wordbook'); }, {
           fill: PALETTE.board,
           textColor: PALETTE.ink,
           fontSize: 19,
@@ -311,7 +314,7 @@ export class MenuScene extends Phaser.Scene {
           textColor: PALETTE.ink,
           fontSize: 20,
         });
-        makeButton(this, subX0 + (subW + subGap), row2Y, subW, 52, '单词图鉴', () => this.scene.start('wordbook'), {
+        makeButton(this, subX0 + (subW + subGap), row2Y, subW, 52, '单词图鉴', () => { if (!navigateDomView('growth-wordbook')) this.scene.start('wordbook'); }, {
           fill: PALETTE.board,
           textColor: PALETTE.ink,
           fontSize: 20,
@@ -349,7 +352,7 @@ export class MenuScene extends Phaser.Scene {
         textColor: PALETTE.ink,
         fontSize: 19,
       });
-      makeButton(this, subX0 + (subW + subGap) * 2, subY, subW, 58, '图鉴', () => this.scene.start('wordbook'), {
+      makeButton(this, subX0 + (subW + subGap) * 2, subY, subW, 58, '图鉴', () => { if (!navigateDomView('growth-wordbook')) this.scene.start('wordbook'); }, {
         fill: PALETTE.board,
         textColor: PALETTE.ink,
         fontSize: 19,
@@ -381,7 +384,7 @@ export class MenuScene extends Phaser.Scene {
         textColor: PALETTE.ink,
         fontSize: 20,
       });
-      makeButton(this, subX0 + (subW + subGap) * 2, row2Y, subW, 52, '单词图鉴', () => this.scene.start('wordbook'), {
+      makeButton(this, subX0 + (subW + subGap) * 2, row2Y, subW, 52, '单词图鉴', () => { if (!navigateDomView('growth-wordbook')) this.scene.start('wordbook'); }, {
         fill: PALETTE.board,
         textColor: PALETTE.ink,
         fontSize: 20,
@@ -412,7 +415,9 @@ export class MenuScene extends Phaser.Scene {
     // 极简顶栏（左 2 + 中档案胶囊 + 右 2，横竖屏均零重叠）
     ctx().platform.music.setMood('calm');
     const topY = portrait ? 50 : 34;
-    makeButton(this, 84, topY, 128, 44, '学习记录', () => this.scene.start('stats'), {
+    makeButton(this, 84, topY, 128, 44, '学习记录', () => {
+      if (!navigateDomView('growth-stats')) this.scene.start('stats');
+    }, {
       fill: PALETTE.board,
       textColor: PALETTE.ink,
       fontSize: 19,

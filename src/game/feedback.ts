@@ -2,6 +2,8 @@ import { computeStats, formatStatsText } from '../core/stats';
 import { APP_VERSION, BUILD_ID, testerId, track } from './analytics';
 import { ctx } from './context';
 import { copyText, isDialogOpen } from './ui/dialog';
+import { el } from './ui/dom';
+import { createModal } from './ui/modal';
 
 const FORMSPREE_URL = 'https://formspree.io/f/xjywkdoq';
 
@@ -27,50 +29,25 @@ function deviceSummary(): string {
 
 const CATEGORIES = ['遇到问题', '想要的功能', '内容有错', '其他'] as const;
 
-const STYLES = {
-  shade:
-    'position:fixed;inset:0;z-index:1000;background:rgba(58,40,24,.5);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;',
-  box:
-    'background:#fff4dc;border:4px solid #4a3426;border-radius:18px;max-width:540px;width:100%;max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:16px;box-sizing:border-box;color:#4a3426;',
-  label: 'font-size:15px;font-weight:600;',
-  input:
-    'width:100%;font-size:16px;border:2px solid #c9b99c;border-radius:10px;padding:8px;box-sizing:border-box;background:#fff;color:#4a3426;font-family:inherit;',
-  btn: (primary: boolean) =>
-    `font-size:17px;padding:10px 18px;border-radius:12px;border:3px solid #4a3426;cursor:pointer;background:${primary ? '#f08a3c' : '#fff'};color:${primary ? '#fff' : '#4a3426'};font-weight:600;`,
-};
-
-let feedbackOpen = false;
-
 export function openFeedbackDialog(): void {
-  if (feedbackOpen || isDialogOpen()) return;
-  feedbackOpen = true;
+  if (isDialogOpen()) return;
 
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text?: string) => {
-    const node = document.createElement(tag);
-    node.style.cssText = css;
-    if (text) node.textContent = text;
-    return node;
-  };
+  const modal = createModal({
+    title: '反馈问题或需求',
+    subtitle: '谢谢帮忙测试！遇到的问题、想要的功能、发现的错词错图都可以写。',
+  });
 
-  const shade = el('div', STYLES.shade);
-  const box = el('div', STYLES.box);
-  box.appendChild(el('div', 'font-size:22px;font-weight:700;', '反馈问题或需求'));
-  box.appendChild(
-    el('div', 'font-size:14px;color:#7a5a40;line-height:1.5;', '谢谢帮忙测试！遇到的问题、想要的功能、发现的错词错图都可以写。'),
-  );
-  box.appendChild(el('div', STYLES.label, '是哪一类？'));
-
-  const catRow = el('div', 'display:flex;flex-wrap:wrap;gap:8px;');
+  modal.body.appendChild(el('div', { css: 'font-size:15px;font-weight:700;', text: '是哪一类？' }));
+  const catRow = el('div', { className: 'wg-row' });
   let selected: string = CATEGORIES[0];
   const catBtns: HTMLButtonElement[] = [];
   const refreshCats = () =>
     catBtns.forEach((b) => {
-      b.style.cssText = STYLES.btn(b.textContent === selected) + 'font-size:15px;padding:6px 12px;';
+      b.className = `wg-btn wg-btn-sm${b.textContent === selected ? ' wg-btn-primary' : ''}`;
     });
 
   for (const cat of CATEGORIES) {
-    const btn = el('button', '', cat);
-    btn.type = 'button';
+    const btn = el('button', { text: cat, attrs: { type: 'button' } });
     btn.addEventListener('click', () => {
       selected = cat;
       refreshCats();
@@ -79,44 +56,35 @@ export function openFeedbackDialog(): void {
     catRow.appendChild(btn);
   }
   refreshCats();
-  box.appendChild(catRow);
+  modal.body.appendChild(catRow);
 
-  box.appendChild(el('div', STYLES.label, '具体说说（在哪一关、发生了什么、希望怎样）'));
-  const textarea = el('textarea', STYLES.input + 'min-height:110px;resize:vertical;');
+  modal.body.appendChild(el('div', { css: 'font-size:15px;font-weight:700;', text: '具体说说（在哪一关、发生了什么、希望怎样）' }));
+  const textarea = el('textarea', { className: 'wg-textarea', css: 'min-height:110px;' });
   textarea.placeholder = '比如：KET 第 3 单元拼写关，字母块点了没反应……';
-  box.appendChild(textarea);
+  modal.body.appendChild(textarea);
 
-  box.appendChild(el('div', STYLES.label, '联系方式（选填，方便回复你）'));
-  const contactInput = el('input', STYLES.input);
+  modal.body.appendChild(el('div', { css: 'font-size:15px;font-weight:700;', text: '联系方式（选填，方便回复你）' }));
+  const contactInput = el('input', { className: 'wg-input' });
   contactInput.placeholder = '微信号或邮箱（留一下方便我们联系你排查）';
-  box.appendChild(contactInput);
+  modal.body.appendChild(contactInput);
 
-  const attachLabel = el('label', 'display:flex;align-items:center;gap:8px;font-size:14px;');
-  const attachCheck = el('input', 'width:20px;height:20px;');
-  attachCheck.type = 'checkbox';
+  const attachCheck = el('input', { css: 'width:18px;height:18px;', attrs: { type: 'checkbox' } });
   attachCheck.checked = true;
-  attachLabel.appendChild(attachCheck);
-  attachLabel.appendChild(el('span', '', '附上设备信息和最近的学习记录（帮助定位问题，不含个人信息）'));
-  box.appendChild(attachLabel);
+  const attachLabel = el(
+    'label',
+    { css: 'display:flex;align-items:center;gap:8px;font-size:13px;color:var(--wg-ink-soft);cursor:pointer;' },
+    attachCheck,
+    el('span', { text: '附上设备信息和最近的学习记录（帮助定位问题，不含个人信息）' }),
+  );
+  modal.body.appendChild(attachLabel);
 
-  const status = el('div', 'font-size:14px;min-height:20px;color:#2fa866;line-height:1.5;');
-  box.appendChild(status);
+  const status = el('div', { className: 'wg-status' });
+  modal.body.appendChild(status);
 
-  const btnRow = el('div', 'display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;');
-  const close = () => {
-    feedbackOpen = false;
-    shade.remove();
-  };
-  const sendBtn = el('button', STYLES.btn(true), '发送');
-  const closeBtn = el('button', STYLES.btn(false), '关闭');
-  btnRow.append(sendBtn, closeBtn);
-  box.appendChild(btnRow);
-  shade.appendChild(box);
-
-  for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click']) {
-    shade.addEventListener(ev, (e) => e.stopPropagation());
-  }
-  closeBtn.addEventListener('click', close);
+  const sendBtn = el('button', { className: 'wg-btn wg-btn-primary', text: '发送', attrs: { type: 'button' } });
+  const closeBtn = el('button', { className: 'wg-btn', text: '关闭', attrs: { type: 'button' } });
+  closeBtn.addEventListener('click', () => modal.close());
+  modal.foot.append(sendBtn, closeBtn);
 
   const buildPayload = () => {
     const engine = ctx().engine;
@@ -137,12 +105,12 @@ export function openFeedbackDialog(): void {
     `【单词守卫反馈 · ${p.type}】\n${p.message}\n联系方式：${p.contact || '无'}\n测试者：${p.tester}\n设备：${p.device}\n\n${p.details}`;
 
   const fallbackCopy = (payload: ReturnType<typeof buildPayload>, reason: string) => {
-    status.style.color = '#c0392b';
+    status.style.color = 'var(--wg-bad)';
     status.textContent = `${reason}。可以点"复制反馈"，粘贴到微信发给邀请你测试的人。`;
     sendBtn.textContent = '复制反馈';
     sendBtn.onclick = async () => {
       const ok = await copyText(formatPlain(payload));
-      status.style.color = ok ? '#2fa866' : '#c0392b';
+      status.style.color = ok ? 'var(--wg-green)' : 'var(--wg-bad)';
       status.textContent = ok ? '已复制，去微信粘贴发送吧' : '复制失败，请截图发送';
     };
   };
@@ -151,13 +119,13 @@ export function openFeedbackDialog(): void {
     const payload = buildPayload();
     const compact = payload.message.replace(/\s+/g, '');
     if (compact.length < 4 || /^(.)\1+$/.test(compact)) {
-      status.style.color = '#c0392b';
+      status.style.color = 'var(--wg-bad)';
       status.textContent = '请至少写几个字说明具体情况（比如在哪一关、发生了什么）';
       textarea.focus();
       return;
     }
     sendBtn.disabled = true;
-    status.style.color = '#7a5a40';
+    status.style.color = 'var(--wg-ink-soft)';
     status.textContent = '发送中…';
     try {
       const ctrl = new AbortController();
@@ -171,12 +139,12 @@ export function openFeedbackDialog(): void {
       window.clearTimeout(timer);
       sendBtn.disabled = false;
       if (!res.ok) throw new Error(String(res.status));
-      status.style.color = '#2fa866';
+      status.style.color = 'var(--wg-green)';
       status.textContent = '已发送，谢谢你的反馈！';
       track('feedback_sent', { type: payload.type });
       sendBtn.textContent = '再写一条';
       sendBtn.onclick = () => {
-        close();
+        modal.close();
         openFeedbackDialog();
       };
       textarea.value = '';
@@ -185,6 +153,4 @@ export function openFeedbackDialog(): void {
       fallbackCopy(payload, '发送失败（可能是网络不通）');
     }
   };
-
-  document.body.appendChild(shade);
 }

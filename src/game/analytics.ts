@@ -9,7 +9,7 @@ const FIRST_DAY_KEY = 'word-guard:first-day';
 const UTM_KEY = 'word-guard:utm-v1';
 const PRACTICE_COUNT_KEY = 'word-guard:practice-count';
 declare const __BUILD_ID__: string | undefined;
-export const APP_VERSION = '6.1';
+export const APP_VERSION = '7.0';
 export const BUILD_ID = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
 
 export interface UtmInfo {

@@ -27,6 +27,7 @@ import {
   drawBoard,
   FONT_EN,
   isPortrait,
+  isTeenSkin,
   PALETTE,
   setupCamera,
   textStyle,
@@ -139,11 +140,12 @@ export class LevelsScene extends Phaser.Scene {
       { fill: PALETTE.board, textColor: PALETTE.ink, fontSize: 21 },
     );
 
+    const teen = isTeenSkin();
     const headY = portrait ? 196 : 112;
     const firstU = chapter.units[0];
     const lastU = chapter.units[chapter.units.length - 1];
     const titleStr = route === 'cambridge' ? `${course.short} · 第 ${firstU + 1}–${lastU + 1} 单元` : chapter.title;
-    const titleText = this.add.text(W / 2, headY, titleStr, textStyle(portrait ? 30 : 32)).setOrigin(0.5);
+    const titleText = this.add.text(W / 2, headY, titleStr, textStyle(portrait ? 30 : 32, teen ? PALETTE.white : PALETTE.ink)).setOrigin(0.5);
     const maxTitleW = portrait ? 420 : 520;
     if (titleText.width > maxTitleW) titleText.setScale(maxTitleW / titleText.width);
 
@@ -173,7 +175,7 @@ export class LevelsScene extends Phaser.Scene {
       route === 'shanghai' && course.edition === 'old'
         ? `${biome.name} · ⭐ ${chapStars}/${chapMaxStars}（旧版牛津）`
         : `${biome.name} · 第 ${chIdx + 1}/${chapters.length} 区域 · ⭐ ${chapStars}/${chapMaxStars}`;
-    this.add.text(W / 2, headY + 34, sub, textStyle(16, PALETTE.inkSoft)).setOrigin(0.5);
+    this.add.text(W / 2, headY + 34, sub, textStyle(16, teen ? 0xcbd5e1 : PALETTE.inkSoft)).setOrigin(0.5);
 
     makeButton(
       this,

@@ -148,38 +148,34 @@ export function openWorldBossDialog(onStartRaid: () => void): void {
   const boss = worldBossForWeek(week);
   openCustomModal({
     title: `${boss.emoji} 全服共斗 · ${boss.name}`,
-    render: (body, close) => {
+    render: (body, close, foot) => {
       const box = document.createElement('div');
-      box.style.cssText = 'font-size:14px;color:#5c4534;line-height:1.6;';
+      box.style.cssText = 'font-size:14px;color:var(--wg-ink-soft);line-height:1.6;';
       box.innerHTML = `<div style="margin-bottom:8px;">${boss.title} 全网小守卫每答对一局都会实时削减全服 Boss 共享血条！</div>
-        <div id="wb-status" style="padding:12px;border-radius:14px;background:#fffdf7;border:2px solid #e5d7be;margin-bottom:10px;text-align:center;">正在读取全服 Boss 实时战况……</div>`;
+        <div id="wb-status" style="padding:12px;border-radius:14px;background:var(--wg-surface-alt);border:2px solid var(--wg-border-soft);text-align:center;">正在读取全服 Boss 实时战况……</div>`;
       body.appendChild(box);
 
       const badges = ctx().engine.data.bossBadges ?? [];
       if (badges.length > 0) {
         const bDiv = document.createElement('div');
-        bDiv.style.cssText = 'font-size:13px;color:#2fa866;margin-bottom:10px;';
+        bDiv.style.cssText = 'font-size:13px;color:var(--wg-green);font-weight:600;';
         bDiv.textContent = `🏅 已获讨伐勋章：${badges.slice(-4).map((b) => b.split(':')[1] ?? b).join(' · ')}`;
         body.appendChild(bDiv);
       }
 
-      const row = document.createElement('div');
-      row.style.cssText = 'display:flex;gap:10px;';
       const raidBtn = document.createElement('button');
-      raidBtn.textContent = '⚔️ 立即出征讨伐！';
-      raidBtn.style.cssText =
-        'flex:1;padding:12px;border-radius:14px;border:3px solid #4a3426;background:#e0484d;color:#fff;font-size:16px;font-weight:700;cursor:pointer;';
+      raidBtn.className = 'wg-btn wg-btn-primary';
+      raidBtn.style.cssText = 'flex:1;background:var(--wg-bad);color:#fff;';
+      raidBtn.textContent = '立即出征讨伐！';
       raidBtn.onclick = () => {
         close();
         onStartRaid();
       };
       const closeBtn = document.createElement('button');
+      closeBtn.className = 'wg-btn';
       closeBtn.textContent = '关闭';
-      closeBtn.style.cssText =
-        'padding:12px 18px;border-radius:14px;border:3px solid #4a3426;background:#fff;color:#4a3426;font-size:15px;font-weight:700;cursor:pointer;';
       closeBtn.onclick = close;
-      row.append(raidBtn, closeBtn);
-      body.appendChild(row);
+      foot.append(raidBtn, closeBtn);
 
       void fetchWorldBoss().then((st) => {
         const el = box.querySelector('#wb-status');
@@ -190,14 +186,14 @@ export function openWorldBossDialog(onStartRaid: () => void): void {
           .map((h, i) => `${i + 1}. ${h.name.replace(/</g, '&lt;')}（${h.damage} 伤害）`)
           .join(' · ');
         el.innerHTML = `
-          <div style="font-weight:700;font-size:16px;color:${st.defeated ? '#2fa866' : '#c0392b'};margin-bottom:6px;">
+          <div style="font-weight:700;font-size:16px;color:${st.defeated ? 'var(--wg-green)' : 'var(--wg-bad)'};margin-bottom:6px;">
             ${st.defeated ? '🎉 全服已击倒本周大魔王！仍可继续冲榜' : `❤️ 剩余血量：${st.hp.toLocaleString()} / ${st.maxHp.toLocaleString()} (${pct}%)`}
           </div>
-          <div style="height:14px;background:#e5dcc9;border-radius:99px;overflow:hidden;border:2px solid #4a3426;margin-bottom:8px;">
+          <div style="height:14px;background:var(--wg-surface-soft);border-radius:99px;overflow:hidden;border:2px solid var(--wg-border);margin-bottom:8px;">
             <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#ef4444,#f97316);"></div>
           </div>
-          <div style="font-size:12px;color:#7a5a40;">${st.online ? `🌐 全网累计出击 ${st.hits} 次` : '📱 离线模式（本机累计贡献）'} · 奖励勋章：${st.boss.badge}</div>
-          ${heroes ? `<div style="font-size:12px;color:#4a3426;margin-top:6px;">🔥 讨伐先锋：${heroes}</div>` : ''}
+          <div style="font-size:12px;color:var(--wg-ink-soft);">${st.online ? `🌐 全网累计出击 ${st.hits} 次` : '📱 离线模式（本机累计贡献）'} · 奖励勋章：${st.boss.badge}</div>
+          ${heroes ? `<div style="font-size:12px;color:var(--wg-ink);margin-top:6px;">🔥 讨伐先锋：${heroes}</div>` : ''}
         `;
       });
     },

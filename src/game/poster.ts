@@ -3,16 +3,15 @@ import { computeHeatmap, computeStats } from '../core/stats';
 import { APP_VERSION } from './analytics';
 import { ctx } from './context';
 import { isDialogOpen } from './ui/dialog';
-
-let open = false;
+import { el } from './ui/dom';
+import { createModal } from './ui/modal';
 
 /**
  * Generate a high-resolution shareable Weekly Guard Report PNG poster on Canvas
  * and open a clean preview dialog with one-click Save / Share.
  */
 export function openWeeklyPosterDialog(): void {
-  if (open || isDialogOpen()) return;
-  open = true;
+  if (isDialogOpen()) return;
 
   const engine = ctx().engine;
   const now = ctx().platform.now();
@@ -154,52 +153,29 @@ export function openWeeklyPosterDialog(): void {
 
   const dataUrl = canvas.toDataURL('image/png');
 
-  // Show preview modal with Download button
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text?: string) => {
-    const node = document.createElement(tag);
-    node.style.cssText = css;
-    if (text) node.textContent = text;
-    return node;
-  };
-  const shade = el(
-    'div',
-    'position:fixed;inset:0;z-index:1100;background:rgba(58,40,24,.6);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;',
-  );
-  const box = el(
-    'div',
-    'background:#fff4dc;border:4px solid #4a3426;border-radius:18px;max-width:440px;width:100%;max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:14px;box-sizing:border-box;color:#4a3426;align-items:center;',
-  );
-  box.appendChild(el('div', 'font-size:19px;font-weight:700;', '长按图片保存，或点击下方按钮下载海报'));
-  const img = el('img', 'width:100%;border-radius:12px;border:2px solid #c9b99c;display:block;');
-  img.src = dataUrl;
-  box.appendChild(img);
+  const modal = createModal({
+    title: '每周守卫战报海报',
+    subtitle: '长按图片保存，或点击下方按钮下载 PNG 海报',
+    size: 'compact',
+  });
+  const img = el('img', {
+    css: 'width:100%;border-radius:12px;border:2px solid var(--wg-border-soft);display:block;',
+    attrs: { src: dataUrl, alt: '每周守卫战报海报' },
+  });
+  modal.body.appendChild(img);
 
-  const btnRow = el('div', 'display:flex;gap:10px;justify-content:center;width:100%;');
-  const dlBtn = el(
-    'button',
-    'font-size:16px;padding:9px 18px;border-radius:12px;border:3px solid #4a3426;cursor:pointer;background:#f08a3c;color:#fff;font-weight:700;',
-    '保存战报海报 (PNG)',
-  );
-  const closeBtn = el(
-    'button',
-    'font-size:16px;padding:9px 18px;border-radius:12px;border:3px solid #4a3426;cursor:pointer;background:#fff;color:#4a3426;font-weight:600;',
-    '关闭',
-  );
-  dlBtn.type = 'button';
-  closeBtn.type = 'button';
+  const dlBtn = el('button', {
+    className: 'wg-btn wg-btn-primary',
+    text: '保存战报海报 (PNG)',
+    attrs: { type: 'button' },
+  });
+  const closeBtn = el('button', { className: 'wg-btn', text: '关闭', attrs: { type: 'button' } });
   dlBtn.addEventListener('click', () => {
     const a = document.createElement('a');
     a.href = dataUrl;
     a.download = `word-guard-report-${new Date(now).toISOString().slice(0, 10)}.png`;
     a.click();
   });
-  const close = () => {
-    open = false;
-    shade.remove();
-  };
-  closeBtn.addEventListener('click', close);
-  btnRow.append(dlBtn, closeBtn);
-  box.appendChild(btnRow);
-  shade.appendChild(box);
-  document.body.appendChild(shade);
+  closeBtn.addEventListener('click', () => modal.close());
+  modal.foot.append(dlBtn, closeBtn);
 }

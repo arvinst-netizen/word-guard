@@ -114,42 +114,37 @@ export async function submitWeeklyScore(
 export function openWeeklyLeaderboardDialog(onPlayWeekly: (week: string) => void): void {
   const week = currentWeekKey(ctx().platform.now());
   openCustomModal({
-    title: `🏆 每周同种子排行榜（${week}）`,
-    render: (body, close) => {
-      const tip = document.createElement('p');
-      tip.style.cssText = 'margin:0 0 10px;font-size:13px;color:#6c584c;line-height:1.5;';
+    title: `每周同种子排行榜（${week}）`,
+    render: (body, close, foot) => {
+      const tip = document.createElement('div');
+      tip.className = 'wg-sub';
       tip.textContent =
         '全网守卫使用完全相同的词序、小怪与肉鸽遗物种子同场竞技！每周一 00:00 自动刷新。';
       body.appendChild(tip);
 
       const listBox = document.createElement('div');
       listBox.style.cssText =
-        'max-height:260px;overflow:auto;border:2px solid #e5d7be;border-radius:14px;background:#fffdf7;padding:8px;margin-bottom:12px;';
-      listBox.innerHTML = '<div style="text-align:center;color:#9a8570;padding:18px;font-size:14px;">正在加载本周排行榜…</div>';
+        'max-height:260px;overflow:auto;border:2px solid var(--wg-border-soft);border-radius:14px;background:var(--wg-surface-alt);padding:8px;';
+      listBox.innerHTML = '<div style="text-align:center;color:var(--wg-ink-muted);padding:18px;font-size:14px;">正在加载本周排行榜…</div>';
       body.appendChild(listBox);
 
       const status = document.createElement('div');
-      status.style.cssText = 'font-size:12px;color:#8a745d;margin-bottom:12px;';
+      status.style.cssText = 'font-size:12px;color:var(--wg-ink-muted);';
       body.appendChild(status);
 
-      const btnRow = document.createElement('div');
-      btnRow.style.cssText = 'display:flex;gap:10px;justify-content:center;';
       const playBtn = document.createElement('button');
-      playBtn.textContent = '⚔️ 立即冲击本周榜';
-      playBtn.style.cssText =
-        'flex:1;padding:12px 14px;border-radius:14px;border:3px solid #2b2118;background:#f28c28;color:#fff;font-size:16px;font-weight:700;cursor:pointer;';
+      playBtn.className = 'wg-btn wg-btn-primary';
+      playBtn.style.flex = '1';
+      playBtn.textContent = '立即冲击本周榜';
       playBtn.onclick = () => {
         close();
         onPlayWeekly(week);
       };
       const closeBtn = document.createElement('button');
+      closeBtn.className = 'wg-btn';
       closeBtn.textContent = '关闭';
-      closeBtn.style.cssText =
-        'padding:12px 18px;border-radius:14px;border:3px solid #2b2118;background:#fff4dc;color:#2b2118;font-size:15px;font-weight:700;cursor:pointer;';
       closeBtn.onclick = close;
-      btnRow.appendChild(playBtn);
-      btnRow.appendChild(closeBtn);
-      body.appendChild(btnRow);
+      foot.append(playBtn, closeBtn);
 
       void fetchWeeklyLeaderboard(week).then(({ entries, online }) => {
         status.textContent = online
@@ -157,18 +152,18 @@ export function openWeeklyLeaderboardDialog(onPlayWeekly: (week: string) => void
           : '📱 当前离线模式，展示本机本周纪录（联网后自动同步全网榜）';
         if (!entries.length) {
           listBox.innerHTML =
-            '<div style="text-align:center;color:#9a8570;padding:24px;font-size:14px;">本周虚位以待，快来拿下全网第一名吧！</div>';
+            '<div style="text-align:center;color:var(--wg-ink-muted);padding:24px;font-size:14px;">本周虚位以待，快来拿下全网第一名吧！</div>';
           return;
         }
         listBox.innerHTML = entries
           .map((e, idx) => {
             const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
             const schoolBadge = e.school
-              ? `<span style="font-size:11px;background:#fef3c7;color:#b45309;padding:2px 6px;border-radius:8px;margin-left:6px;">${e.school}</span>`
+              ? `<span style="font-size:11px;background:var(--wg-sun-soft);color:var(--wg-ink);padding:2px 6px;border-radius:8px;margin-left:6px;">${e.school}</span>`
               : '';
-            return `<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 8px;border-bottom:1px dashed #efe4d0;font-size:14px;">
+            return `<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 8px;border-bottom:1px dashed var(--wg-border-soft);font-size:14px;">
               <div><strong style="display:inline-block;width:30px;">${medal}</strong><strong>${e.name.replace(/</g, '&lt;')}</strong>${schoolBadge}</div>
-              <div style="font-weight:700;color:#c26210;">${e.score} 分 <span style="font-size:12px;color:#7a6a58;font-weight:400;">(${e.combo}连)</span></div>
+              <div style="font-weight:700;color:var(--wg-accent);">${e.score} 分 <span style="font-size:12px;color:var(--wg-ink-muted);font-weight:400;">(${e.combo}连)</span></div>
             </div>`;
           })
           .join('');

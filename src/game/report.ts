@@ -6,6 +6,8 @@ import { computeWeekReport } from '../core/stats';
 import { track } from './analytics';
 import { ctx } from './context';
 import { isDialogOpen } from './ui/dialog';
+import { el } from './ui/dom';
+import { createModal } from './ui/modal';
 
 const W = 750;
 const H = 1120;
@@ -369,43 +371,31 @@ export function renderDictationReportDataUrl(title: string, answers: BattleAnswe
 }
 
 export function openDictationReportModal(title: string, answers: BattleAnswer[]): void {
-  if (reportOpen || isDialogOpen()) return;
-  reportOpen = true;
+  if (isDialogOpen()) return;
   track('dictation_report', { total: answers.length });
 
   const nowMs = ctx().platform.now();
   const url = renderDictationReportDataUrl(title, answers, nowMs);
   const plainText = formatDictationText(title, answers, nowMs);
 
-  const shade = document.createElement('div');
-  shade.style.cssText =
-    'position:fixed;inset:0;z-index:9999;background:rgba(40,26,14,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;';
+  const modal = createModal({
+    title: '听写结果单',
+    subtitle: '长按图片可以保存或转发给家长',
+    size: 'compact',
+  });
 
-  const img = document.createElement('img');
-  img.src = url;
-  img.alt = '听写结果单';
-  img.style.cssText = 'max-width:92vw;max-height:74vh;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);';
+  const img = el('img', {
+    css: 'width:100%;max-height:60vh;object-fit:contain;border-radius:12px;border:2px solid var(--wg-border-soft);display:block;',
+    attrs: { src: url, alt: '听写结果单' },
+  });
+  const hint = el('div', { className: 'wg-status' });
+  modal.body.append(img, hint);
 
-  const hint = document.createElement('div');
-  hint.textContent = '长按图片可以保存或转发给家长';
-  hint.style.cssText = 'color:#fff;font-size:15px;';
-
-  const row = document.createElement('div');
-  row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:center;';
-
-  const makeBtn = (label: string, primary: boolean) => {
-    const b = document.createElement('button');
-    b.textContent = label;
-    b.style.cssText = `font-size:16px;padding:10px 18px;border-radius:12px;border:3px solid #4a3426;cursor:pointer;background:${primary ? '#f08a3c' : '#fff'};color:${primary ? '#fff' : '#4a3426'};font-weight:600;`;
-    return b;
-  };
-
-  const close = () => {
-    reportOpen = false;
-    shade.remove();
-  };
-
-  const shareBtn = makeBtn('保存 / 分享图片', true);
+  const shareBtn = el('button', {
+    className: 'wg-btn wg-btn-primary',
+    text: '保存 / 分享图片',
+    attrs: { type: 'button' },
+  });
   shareBtn.onclick = async () => {
     try {
       const blob = await (await fetch(url)).blob();
@@ -423,27 +413,25 @@ export function openDictationReportModal(title: string, answers: BattleAnswer[])
       link.download = '单词守卫-听写结果单.png';
       link.click();
     } catch {
+      hint.style.color = 'var(--wg-bad)';
       hint.textContent = '没保存成功，请长按图片保存';
     }
   };
 
-  const copyBtn = makeBtn('复制文字清单', false);
+  const copyBtn = el('button', { className: 'wg-btn', text: '复制文字清单', attrs: { type: 'button' } });
   copyBtn.onclick = async () => {
     try {
       await navigator.clipboard.writeText(plainText);
+      hint.style.color = 'var(--wg-green)';
       hint.textContent = '文字清单已复制，可直接粘贴到微信';
     } catch {
+      hint.style.color = 'var(--wg-bad)';
       hint.textContent = '复制失败，请长按图片保存';
     }
   };
 
-  const closeBtn = makeBtn('关闭', false);
-  closeBtn.onclick = close;
+  const closeBtn = el('button', { className: 'wg-btn', text: '关闭', attrs: { type: 'button' } });
+  closeBtn.onclick = () => modal.close();
 
-  row.append(shareBtn, copyBtn, closeBtn);
-  shade.append(img, hint, row);
-  for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click']) {
-    shade.addEventListener(ev, (e) => e.stopPropagation());
-  }
-  document.body.appendChild(shade);
+  modal.foot.append(shareBtn, copyBtn, closeBtn);
 }

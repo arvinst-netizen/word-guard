@@ -9,6 +9,8 @@ import {
 } from '../core/share';
 import { ctx } from './context';
 import { copyText, isDialogOpen } from './ui/dialog';
+import { el } from './ui/dom';
+import { createModal } from './ui/modal';
 
 const DEFAULT_API_BASE = 'https://playwordguard.com';
 const SYNC_CFG_KEY = 'word-guard:cloud-sync-v1';
@@ -195,138 +197,98 @@ export async function resolveShortShare(
   return null;
 }
 
-let modalOpen = false;
-
 export function openCloudSyncDialog(onRestored: () => void): void {
-  if (modalOpen || isDialogOpen()) return;
-  modalOpen = true;
+  if (isDialogOpen()) return;
 
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text?: string) => {
-    const node = document.createElement(tag);
-    node.style.cssText = css;
-    if (text) node.textContent = text;
-    return node;
-  };
-
-  const shade = el(
-    'div',
-    'position:fixed;inset:0;z-index:1100;background:rgba(58,40,24,.55);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;',
-  );
-  const box = el(
-    'div',
-    'background:#fff4dc;border:4px solid #4a3426;border-radius:18px;max-width:520px;width:100%;max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:18px;box-sizing:border-box;color:#4a3426;',
-  );
-
-  box.appendChild(el('div', 'font-size:22px;font-weight:700;', '☁️ 多端云同步（Oracle 自建云）'));
-  box.appendChild(
-    el(
-      'div',
-      'font-size:13px;color:#7a5a40;line-height:1.5;',
+  const modal = createModal({
+    title: '☁️ 多端云同步（Oracle 自建云）',
+    subtitle:
       '填好你的云端服务地址与 6 位家庭守护口令后，手机、iPad 和电脑会自动同步当前小守卫的进度（当前档案：' +
-        ctx().activeProfile.name +
-        '）。',
-    ),
-  );
+      ctx().activeProfile.name +
+      '）。',
+  });
+  const box = modal.body;
 
   const cur = readCloudSyncConfig();
-  const inputCss =
-    'width:100%;font-size:15px;border:2px solid #c9b99c;border-radius:10px;padding:9px;box-sizing:border-box;background:#fff;color:#4a3426;font-family:inherit;';
 
-  box.appendChild(el('div', 'font-size:14px;font-weight:700;', '云端服务地址（已默认指向官方云端，也可填自建地址）'));
-  const apiInput = el('input', inputCss);
+  box.appendChild(el('div', { css: 'font-size:14px;font-weight:700;', text: '云端服务地址（已默认指向官方云端，也可填自建地址）' }));
+  const apiInput = el('input', { className: 'wg-input' });
   apiInput.placeholder = '例如：https://playwordguard.com';
   apiInput.value = cur?.apiBase ?? 'https://playwordguard.com';
   box.appendChild(apiInput);
 
-  box.appendChild(el('div', 'font-size:14px;font-weight:700;', '6 位家庭守护口令（多设备填同一个）'));
-  const codeRow = el('div', 'display:flex;gap:8px;');
-  const codeInput = el('input', inputCss + 'flex:1;text-transform:uppercase;letter-spacing:2px;font-weight:700;');
-  codeInput.maxLength = 12;
+  box.appendChild(el('div', { css: 'font-size:14px;font-weight:700;', text: '6 位家庭守护口令（多设备填同一个）' }));
+  const codeRow = el('div', { css: 'display:flex;gap:8px;align-items:center;' });
+  const codeInput = el('input', {
+    className: 'wg-input',
+    css: 'flex:1;text-transform:uppercase;letter-spacing:2px;font-weight:700;',
+    attrs: { maxlength: '12' },
+  });
   codeInput.placeholder = '例如：WG8K3P';
   codeInput.value = cur?.code ?? generateGuardCode();
-  const genBtn = el(
-    'button',
-    'font-size:14px;padding:0 12px;border-radius:10px;border:2px solid #4a3426;background:#fff;color:#4a3426;cursor:pointer;font-weight:600;white-space:nowrap;',
-    '随机生成',
-  );
-  genBtn.type = 'button';
+  const genBtn = el('button', { className: 'wg-btn wg-btn-sm', text: '随机生成', attrs: { type: 'button' } });
   genBtn.addEventListener('click', () => {
     codeInput.value = generateGuardCode();
   });
-  const copyBtn = el(
-    'button',
-    'font-size:14px;padding:0 12px;border-radius:10px;border:2px solid #4a3426;background:#ffe4cc;color:#4a3426;cursor:pointer;font-weight:600;white-space:nowrap;',
-    '复制',
-  );
-  copyBtn.type = 'button';
+  const copyBtn = el('button', { className: 'wg-btn wg-btn-sm wg-btn-sun', text: '复制', attrs: { type: 'button' } });
   copyBtn.addEventListener('click', async () => {
     const ok = await copyText(codeInput.value.trim().toUpperCase());
-    status.style.color = ok ? '#2fa866' : '#c0392b';
+    status.style.color = ok ? 'var(--wg-green)' : 'var(--wg-bad)';
     status.textContent = ok ? '口令已复制，可在另一台设备粘贴' : '复制失败，请手动选中复制';
   });
   codeRow.append(codeInput, genBtn, copyBtn);
   box.appendChild(codeRow);
 
-  const status = el(
-    'div',
-    'font-size:13px;min-height:20px;color:#7a5a40;',
-    cur?.lastSyncAt ? `上次同步：${new Date(cur.lastSyncAt).toLocaleString()}` : '未连接云端时仍会安全保存在本机',
-  );
+  const status = el('div', {
+    className: 'wg-status',
+    css: 'color:var(--wg-ink-soft);',
+    text: cur?.lastSyncAt ? `上次同步：${new Date(cur.lastSyncAt).toLocaleString()}` : '未连接云端时仍会安全保存在本机',
+  });
   box.appendChild(status);
 
   const readForm = (): CloudSyncConfig | null => {
     const apiBase = apiInput.value.trim().replace(/\/+$/, '');
     const code = codeInput.value.trim().toUpperCase();
     if (!/^https?:\/\/.+/.test(apiBase)) {
-      status.style.color = '#c0392b';
+      status.style.color = 'var(--wg-bad)';
       status.textContent = '请输入以 https:// 或 http:// 开头的服务地址';
       return null;
     }
     if (code.length < 4) {
-      status.style.color = '#c0392b';
+      status.style.color = 'var(--wg-bad)';
       status.textContent = '守护口令至少 4 位字符';
       return null;
     }
     return { apiBase, code };
   };
 
-  const btnStyle = (bg: string, fg = '#4a3426') =>
-    `font-size:15px;padding:9px 14px;border-radius:12px;border:3px solid #4a3426;cursor:pointer;background:${bg};color:${fg};font-weight:700;`;
-
-  const actionRow = el('div', 'display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:4px;');
-  const pushBtn = el('button', btnStyle('#f08a3c', '#fff'), '上传本机进度');
-  const pullBtn = el('button', btnStyle('#5b8def', '#fff'), '拉取云端进度');
-  const clearBtn = el('button', btnStyle('#fff'), '断开');
-  const closeBtn = el('button', btnStyle('#fff'), '关闭');
-  [pushBtn, pullBtn, clearBtn, closeBtn].forEach((b) => (b.type = 'button'));
-
-  const close = () => {
-    modalOpen = false;
-    shade.remove();
-  };
+  const pushBtn = el('button', { className: 'wg-btn wg-btn-primary', text: '上传本机进度', attrs: { type: 'button' } });
+  const pullBtn = el('button', { className: 'wg-btn wg-btn-blue', text: '拉取云端进度', attrs: { type: 'button' } });
+  const clearBtn = el('button', { className: 'wg-btn', text: '断开', attrs: { type: 'button' } });
+  const closeBtn = el('button', { className: 'wg-btn', text: '关闭', attrs: { type: 'button' } });
 
   pushBtn.addEventListener('click', async () => {
     const cfg = readForm();
     if (!cfg) return;
-    status.style.color = '#7a5a40';
+    status.style.color = 'var(--wg-ink-soft)';
     status.textContent = '正在上传到云端……';
     const r = await pushCloudData(cfg, ctx().activeProfile.id, ctx().engine.data);
-    status.style.color = r.ok ? '#2fa866' : '#c0392b';
+    status.style.color = r.ok ? 'var(--wg-green)' : 'var(--wg-bad)';
     status.textContent = r.message;
   });
 
   pullBtn.addEventListener('click', async () => {
     const cfg = readForm();
     if (!cfg) return;
-    status.style.color = '#7a5a40';
+    status.style.color = 'var(--wg-ink-soft)';
     status.textContent = '正在从云端拉取并智能合并……';
     const r = await pullCloudData(cfg, ctx().activeProfile.id);
-    status.style.color = r.ok ? '#2fa866' : '#c0392b';
+    status.style.color = r.ok ? 'var(--wg-green)' : 'var(--wg-bad)';
     status.textContent = r.message;
     if (r.ok && r.data) {
       ctx().engine.data = mergeLearnerData(ctx().engine.data, r.data);
       await ctx().save();
-      close();
+      modal.close();
       onRestored();
     }
   });
@@ -334,13 +296,10 @@ export function openCloudSyncDialog(onRestored: () => void): void {
   clearBtn.addEventListener('click', () => {
     saveCloudSyncConfig(null);
     apiInput.value = '';
-    status.style.color = '#7a5a40';
+    status.style.color = 'var(--wg-ink-soft)';
     status.textContent = '已断开云同步（本机存档不受影响）';
   });
-  closeBtn.addEventListener('click', close);
+  closeBtn.addEventListener('click', () => modal.close());
 
-  actionRow.append(clearBtn, pullBtn, pushBtn, closeBtn);
-  box.appendChild(actionRow);
-  shade.appendChild(box);
-  document.body.appendChild(shade);
+  modal.foot.append(clearBtn, pullBtn, pushBtn, closeBtn);
 }
