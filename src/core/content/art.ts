@@ -25,6 +25,7 @@ export const COURSE_ART_STAGE: Readonly<Record<string, ArtStage>> = {
   'pep-8a': 'pet',
   'pep-8b': 'pet',
   'pep-9a': 'pet',
+  'pep-9b': 'pet',
   'sh-3a': 'movers',
   'sh-3b': 'movers',
   'sh-4a': 'movers',

@@ -99,6 +99,18 @@ export function mountAppShell(parent: HTMLElement, onTabSelect: (tab: ShellTabId
     nav.appendChild(btn);
   }
 
+  nav.appendChild(
+    el(
+      'a',
+      {
+        className: 'wg-nav-guide-link',
+        attrs: { href: './guide.html', target: '_blank', rel: 'noopener' },
+        css: 'margin-top:auto;font-size:12px;font-weight:700;color:var(--wg-ink-muted);text-decoration:none;padding:8px 12px;border-radius:10px;display:none;',
+      },
+      '📖 家长与使用指南',
+    ),
+  );
+
   root.append(main, nav);
   parent.appendChild(root);
 

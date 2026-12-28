@@ -924,6 +924,16 @@
   background: var(--wg-sun-soft);
 }
 
+@media (min-width: 1100px) {
+  .wg-nav-guide-link {
+    display: block !important;
+  }
+  .wg-nav-guide-link:hover {
+    color: var(--wg-ink);
+    background: var(--wg-surface-alt);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

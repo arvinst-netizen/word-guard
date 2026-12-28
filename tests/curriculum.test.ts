@@ -15,7 +15,7 @@ describe('v6.1 课程体系与专项题库完整性', () => {
     expect(placementLabel(2)).toBe('剑桥 Flyers');
   });
 
-  it('人教版路线完整覆盖小学 3A–6B（8 册 48 单元）+ 2024–2026 新版初中 7A–9A（5 册 42 单元）', () => {
+  it('人教版路线完整覆盖小学 3A–6B（8 册 48 单元）+ 2024–2026 新版初中 7A–9B（6 册 52 单元）', () => {
     const pep = coursesForRoute('pep');
     expect(pep.map((c) => c.id)).toEqual([
       'pep-3a',
@@ -31,9 +31,10 @@ describe('v6.1 课程体系与专项题库完整性', () => {
       'pep-8a',
       'pep-8b',
       'pep-9a',
+      'pep-9b',
     ]);
     const totalUnits = pep.reduce((sum, c) => sum + c.units.length, 0);
-    expect(totalUnits).toBe(90);
+    expect(totalUnits).toBe(100);
   });
 
   it('所有课程单元里的每个单词均已在 WORDS 中定义且无空词', () => {

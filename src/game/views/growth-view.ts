@@ -626,6 +626,13 @@ export function renderGrowthView(
         });
       });
       addTool('💬 反馈问题或建议', '', () => openFeedbackDialog());
+      const guideLink = el('a', {
+        className: 'wg-btn wg-btn-sm',
+        css: 'text-decoration:none;',
+        text: '📖 家长与使用指南',
+        attrs: { href: './guide.html', target: '_blank', rel: 'noopener' },
+      });
+      btnRow.appendChild(guideLink);
       toolsCard.appendChild(btnRow);
       wrap.appendChild(toolsCard);
 
