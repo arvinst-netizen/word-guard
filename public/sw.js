@@ -1,13 +1,13 @@
-// 分桶离线缓存 + Stale-While-Revalidate 秒开策略（含媒体上限防 iOS 清库）
-// HTML 与清单文件采用 SWR：二次打开 0ms 直接命中本地缓存秒进首页，同时后台静默拉新更新缓存；
-// 录音、插画放 media 桶（文件名带哈希，取过一直用缓存，上限 600 条 FIFO 淘汰，防超 iOS 离线配额）。
-const SHELL_CACHE = 'word-guard-shell-v80-perf';
+// 分桶离线缓存（防哈希错配白屏 + 二次秒开 + 媒体上限防 iOS 清库）
+// 1) HTML 导航（仅 3 KB）：1.2 秒快速网络优先，避免发版后旧 HTML 引用已删 JS 哈希导致 404 白屏；离线/弱网自动秒退本地缓存。
+// 2) JSON 清单（audio/art/ui index.json）：SWR 0ms 读缓存 + 后台静默更新。
+// 3) 带哈希的 /assets/* 与音图媒体：永久 Cache-First（media 桶上限 600 条 FIFO 淘汰）。
+const SHELL_CACHE = 'word-guard-shell-v80-safe';
 const MEDIA_CACHE = 'word-guard-media-v1';
 const KEEP_CACHES = new Set([SHELL_CACHE, MEDIA_CACHE]);
 const MAX_MEDIA = 600;
-const FRESH = [
-  'index.html',
-  'guide.html',
+const NAV_PATHS = new Set(['', 'index.html', 'guide.html']);
+const SWR_PATHS = new Set([
   'robots.txt',
   'sitemap.xml',
   'audio/index.json',
@@ -16,7 +16,7 @@ const FRESH = [
   'art/reject.json',
   'art/ui/index.json',
   'manifest.webmanifest',
-];
+]);
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -36,6 +36,29 @@ self.addEventListener('activate', (e) => {
       .then(() => self.clients.claim()),
   );
 });
+
+function netFirstFast(e, req, timeoutMs = 1200) {
+  return caches.open(SHELL_CACHE).then((c) => {
+    const net = fetch(req).then((r) => {
+      if (r && r.ok) c.put(req, r.clone());
+      return r;
+    });
+    const fallback = new Promise((resolve) => {
+      setTimeout(() => {
+        c.match(req).then((m) => {
+          if (m) {
+            e.waitUntil(net.catch(() => undefined));
+            resolve(m);
+          }
+        });
+      }, timeoutMs);
+    });
+    return Promise.race([
+      net.catch(() => c.match(req)),
+      fallback,
+    ]).then((r) => r || net);
+  });
+}
 
 function swr(e, req) {
   return caches.open(SHELL_CACHE).then((c) =>
@@ -67,7 +90,7 @@ function cached(req, isMedia) {
       (m) =>
         m ||
         fetch(req).then((r) => {
-          if (r.ok) {
+          if (r && r.ok) {
             c.put(req, r.clone()).then(() => {
               if (isMedia) trimMedia(c).catch(() => undefined);
             });
@@ -85,6 +108,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
   const path = url.pathname.slice(new URL(self.registration.scope).pathname.length);
   if (path.startsWith('api/')) return;
-  if (path === '' || FRESH.includes(path) || req.mode === 'navigate') e.respondWith(swr(e, req));
+  if (NAV_PATHS.has(path) || req.mode === 'navigate') e.respondWith(netFirstFast(e, req, 1200));
+  else if (SWR_PATHS.has(path)) e.respondWith(swr(e, req));
   else e.respondWith(cached(req, path.startsWith('art/') || path.startsWith('audio/')));
 });

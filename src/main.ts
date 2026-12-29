@@ -56,14 +56,29 @@ async function boot(): Promise<void> {
   const hash = location.hash;
   const wantsDomOnly = hash === '#workbench' || hash === '#hub' || hash === '#growth';
 
-  // 首屏即刻并行启动 Phaser 引擎拆包下载（避免串行等待图片/清单后再发现 phaser.js，手机 5G 立省 3–5 秒）
-  let phaserModPromise: Promise<typeof import('./game/phaser-runtime')> | null = wantsDomOnly
-    ? null
-    : import('./game/phaser-runtime');
-  const loadPhaserModule = () => {
-    if (!phaserModPromise) phaserModPromise = import('./game/phaser-runtime');
+  // 首屏即刻并行启动 Phaser 引擎拆包下载，带 5G 弱网自动重试与旧缓存哈希错配自愈
+  let phaserModPromise: Promise<typeof import('./game/phaser-runtime')> | null = null;
+  const loadPhaserModule = (): Promise<typeof import('./game/phaser-runtime')> => {
+    if (!phaserModPromise) {
+      phaserModPromise = (async () => {
+        let lastErr: unknown;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            return await import('./game/phaser-runtime');
+          } catch (err) {
+            lastErr = err;
+            if (attempt < 2) {
+              await new Promise((r) => setTimeout(r, attempt === 0 ? 600 : 1500));
+            }
+          }
+        }
+        phaserModPromise = null;
+        throw lastErr;
+      })();
+    }
     return phaserModPromise;
   };
+  if (!wantsDomOnly) void loadPhaserModule().catch(() => undefined);
 
   const platform = createWebPlatform();
   await Promise.all([initContext(platform), loadFonts()]);
@@ -91,10 +106,15 @@ async function boot(): Promise<void> {
   const ensurePhaser = (): Promise<PhaserRuntimeHandle> => {
     if (runtime) return Promise.resolve(runtime);
     if (!runtimePromise) {
-      runtimePromise = loadPhaserModule().then(({ createPhaserRuntime }) => {
-        runtime = createPhaserRuntime(shell.stageHost, syncShellWithScene);
-        return runtime;
-      });
+      runtimePromise = loadPhaserModule()
+        .then(({ createPhaserRuntime }) => {
+          runtime = createPhaserRuntime(shell.stageHost, syncShellWithScene);
+          return runtime;
+        })
+        .catch((err) => {
+          runtimePromise = null;
+          throw err;
+        });
     }
     return runtimePromise;
   };
@@ -226,7 +246,86 @@ async function boot(): Promise<void> {
     xp: ctx().engine.xp,
   });
 
-  // 按需支持直接深度进入 DOM 视图（如 #workbench / #hub），否则直接挂载已预热的 Phaser 舞台
+  const showSlowOrFailedLoading = (failed: boolean) => {
+    const box = document.getElementById('loading');
+    if (!box) return;
+    box.innerHTML = '';
+    const card = document.createElement('div');
+    card.style.cssText =
+      'max-width:340px;margin:0 20px;padding:22px 20px;background:#fffdf7;border:3px solid #4a2f1b;border-radius:22px;box-shadow:0 8px 0 rgba(74,47,27,.16);text-align:center;color:#4a2f1b;font:600 15px/1.6 PingFang SC,Microsoft YaHei,sans-serif;';
+    card.innerHTML = failed
+      ? '<div style="font-size:20px;font-weight:900;margin-bottom:8px;">⚠️ 5G 网络波动，引擎未加载完成</div><div style="font-size:13px;color:#755337;margin-bottom:16px;">可一键重试，或直接免引擎秒开听写工作台与特训功能：</div>'
+      : '<div style="font-size:19px;font-weight:900;margin-bottom:6px;">单词守卫 正在加载引擎…</div><div style="font-size:13px;color:#755337;margin-bottom:14px;">当前移动网络较慢，正在自动重连；也可以先免引擎秒开：</div>';
+
+    const mkBtn = (label: string, bg: string, fg: string, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = `display:block;width:100%;margin-top:8px;padding:11px 14px;border-radius:14px;border:2.5px solid #4a2f1b;background:${bg};color:${fg};font:800 15px PingFang SC,Microsoft YaHei,sans-serif;cursor:pointer;`;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+
+    if (failed) {
+      card.appendChild(
+        mkBtn('🔄 重新加载游戏引擎', '#ff7a33', '#ffffff', () => {
+          box.innerHTML = '<span>单词守卫 正在重新连接…</span>';
+          void bootPhaserWithRecovery();
+        }),
+      );
+    }
+    card.appendChild(
+      mkBtn('👩‍🏫 秒开班群 / 粘贴听写工作台', '#dcfce7', '#4a2f1b', () => {
+        box.remove();
+        openDomView('workbench');
+      }),
+    );
+    card.appendChild(
+      mkBtn('🎯 秒开特训玩法与磨耳朵', '#e8f3ff', '#4a2f1b', () => {
+        box.remove();
+        openDomView('hub');
+      }),
+    );
+    box.appendChild(card);
+  };
+
+  const bootPhaserWithRecovery = async (): Promise<void> => {
+    const slowTimer = window.setTimeout(() => {
+      if (!runtime && !inDomMode) showSlowOrFailedLoading(false);
+    }, 4500);
+    try {
+      await ensurePhaser();
+      window.clearTimeout(slowTimer);
+      document.getElementById('loading')?.remove();
+    } catch {
+      window.clearTimeout(slowTimer);
+      // 若命中发版后的旧 SW 缓存哈希错配，自动清壳缓存并刷新 1 次自愈（sessionStorage 防死循环）
+      const healKey = 'word-guard:chunk-heal-v80';
+      let alreadyHealed = false;
+      try {
+        alreadyHealed = sessionStorage.getItem(healKey) === '1';
+      } catch {
+        // ignore
+      }
+      if (!alreadyHealed) {
+        try {
+          sessionStorage.setItem(healKey, '1');
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.filter((k) => k.startsWith('word-guard-shell')).map((k) => caches.delete(k)));
+          }
+        } catch {
+          // ignore
+        }
+        location.reload();
+        return;
+      }
+      shell.setNavVisible(true);
+      showSlowOrFailedLoading(true);
+    }
+  };
+
+  // 按需支持直接深度进入 DOM 视图（如 #workbench / #hub），否则安全挂载 Phaser 舞台（绝不静默白屏）
   if (hash === '#workbench') {
     document.getElementById('loading')?.remove();
     openDomView('workbench');
@@ -237,9 +336,7 @@ async function boot(): Promise<void> {
     document.getElementById('loading')?.remove();
     openDomView('growth-stats');
   } else {
-    void ensurePhaser().finally(() => {
-      document.getElementById('loading')?.remove();
-    });
+    void bootPhaserWithRecovery();
   }
 
   let resizeTimer = 0;
