@@ -24,7 +24,13 @@ export default defineConfig({
             output: {
               manualChunks(id) {
                 if (id.includes('node_modules/phaser')) return 'phaser';
-                if (id.includes('/src/core/content/') || id.includes('\\src\\core\\content\\')) return 'curriculum';
+                if (
+                  (id.includes('/src/core/content/') || id.includes('\\src\\core\\content\\')) &&
+                  !id.includes('exam-drills') &&
+                  !id.includes('phrases-phonics')
+                ) {
+                  return 'curriculum';
+                }
                 if (id.includes('/src/game/fonts') || id.includes('\\src\\game\\fonts')) return 'fonts';
               },
             },

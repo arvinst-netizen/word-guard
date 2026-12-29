@@ -23,7 +23,7 @@ export interface HubActions {
 
 interface HubItem {
   id: string;
-  section: 'exam' | 'dictation' | 'play';
+  section: 'exam' | 'dictation' | 'play' | 'more';
   title: string;
   desc: string;
   badge?: string;
@@ -134,7 +134,7 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
     },
     {
       id: 'micro-story',
-      section: 'dictation',
+      section: 'more',
       title: '60 秒宠物冒险微故事',
       desc: '用刚学过的单词生成点读英文小故事，答对 2 题领 +150 经验',
       icon: 'icon-book',
@@ -164,7 +164,7 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
     },
     {
       id: 'sentence-builder',
-      section: 'exam',
+      section: 'more',
       title: '意群词块拼句工坊',
       desc: '按自然意群拼出真题例句并听整句发音，从背词跃迁到造句',
       icon: 'icon-pencil',
@@ -194,7 +194,7 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
       run: () => actions.openDomView('placement'),
     },
 
-    // 3. 趣味挑战
+    // 3. 高频趣味挑战
     {
       id: 'quick-3min',
       section: 'play',
@@ -206,8 +206,19 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
       run: () => actions.startBattle(buildQuick3MinLevel(engine, ctx().platform.now()).id),
     },
     {
-      id: 'expedition',
+      id: 'duel',
       section: 'play',
+      title: '同屏亲子 / 双人 PK',
+      desc: '手机上下分屏 / 电脑左右抢答，支持家长晚 1 秒公平让步',
+      icon: 'icon-swords',
+      fallback: '⚔️',
+      run: () => actions.startScene('duel'),
+    },
+
+    // 4. 更多低频趣味挑战（默认折叠，保持页面清爽聚焦）
+    {
+      id: 'expedition',
+      section: 'more',
       title: '无尽守卫肉鸽远征',
       desc: '12 大战术遗物 × 4 大流派羁绊 + 词族连携共振清屏技',
       icon: 'icon-fire',
@@ -216,7 +227,7 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
     },
     {
       id: 'world-boss',
-      section: 'play',
+      section: 'more',
       title: '全服周末世界 Boss',
       desc: '全网共享 50,000 血条大魔王，每局实时削血赢取限定勋章',
       icon: 'icon-boss',
@@ -229,7 +240,7 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
     },
     {
       id: 'weekly-lb',
-      section: 'play',
+      section: 'more',
       title: '每周同种子排行榜',
       desc: '全网同词序同遗物种子公平竞技，冲击本周 Top 25',
       icon: 'icon-crown',
@@ -242,7 +253,7 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
     },
     {
       id: 'speed-match',
-      section: 'play',
+      section: 'more',
       title: '60 秒极速配对',
       desc: '英中连连看狂飙连击，每清一盘奖励 +3 秒与狂热倍率',
       icon: 'icon-bolt',
@@ -251,21 +262,12 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
     },
     {
       id: 'challenge-90s',
-      section: 'play',
+      section: 'more',
       title: '90 秒好友影子 PK',
       desc: '限时提速冲连击，结算一键生成好友同种子影子赛跑短链',
       icon: 'icon-star',
       fallback: '👻',
       run: () => actions.startBattle(buildChallengeLevel(engine).id),
-    },
-    {
-      id: 'duel',
-      section: 'play',
-      title: '同屏亲子 / 双人 PK',
-      desc: '手机上下分屏 / 电脑左右抢答，支持家长晚 1 秒公平让步',
-      icon: 'icon-swords',
-      fallback: '⚔️',
-      run: () => actions.startScene('duel'),
     },
   ];
 
@@ -292,10 +294,10 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
     wrap.appendChild(rGrid);
   }
 
-  const sections: { key: HubItem['section']; label: string }[] = [
+  const sections: { key: 'dictation' | 'exam' | 'play'; label: string }[] = [
     { key: 'dictation', label: '📷 听写、打印与护眼' },
     { key: 'exam', label: '📝 考场提分与定级' },
-    { key: 'play', label: '⚔️ 趣味守城与竞技挑战' },
+    { key: 'play', label: '⚡ 常用趣味模式' },
   ];
 
   for (const sec of sections) {
@@ -303,6 +305,20 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
     const grid = el('div', { className: 'wg-grid-cards' });
     items.filter((it) => it.section === sec.key).forEach((it) => grid.appendChild(makeHubCard(it)));
     wrap.appendChild(grid);
+  }
+
+  const moreItems = items.filter((it) => it.section === 'more');
+  if (moreItems.length) {
+    const drawer = el('details', { css: 'margin-top:14px;' });
+    const summary = el('summary', {
+      className: 'wg-card',
+      css: 'cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:800;padding:12px 16px;user-select:none;',
+      text: `🎮 展开更多趣味挑战与工坊（${moreItems.length} 项：远征 / 世界Boss / 周榜 / 拼句 / 微故事） ▾`,
+    });
+    const moreGrid = el('div', { className: 'wg-grid-cards', css: 'margin-top:10px;' });
+    moreItems.forEach((it) => moreGrid.appendChild(makeHubCard(it)));
+    drawer.append(summary, moreGrid);
+    wrap.appendChild(drawer);
   }
 
   host.appendChild(wrap);

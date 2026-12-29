@@ -1,13 +1,6 @@
 import Phaser from 'phaser';
-import { ICON_DATA } from './icon-data';
 import { fetchJsonFast, warmCacheUrls } from './net';
-import { FONT_EMOJI, FONT_EN, hex, PALETTE, textStyle } from './theme';
-
-export const ICON_CREDITS = [
-  'game-icons.net（CC BY 3.0）',
-  'Material Symbols（Apache 2.0）',
-  'Material Design Icons（Apache 2.0）',
-] as const;
+import { FONT_EMOJI, FONT_EN, PALETTE, textStyle } from './theme';
 
 export const isIconPic = (pic: string): boolean => pic.startsWith('icon:');
 export const isTextPic = (pic: string): boolean => pic.startsWith('txt:');
@@ -21,28 +14,8 @@ function colorForKey(key: string): number {
   return ICON_COLORS[h % ICON_COLORS.length];
 }
 
-const ICON_SIZE = 128;
-const iconImages = new Map<string, HTMLImageElement>();
-
-export function preloadIcons(): Promise<void> {
-  const tasks = Object.entries(ICON_DATA).map(
-    ([name, def]) =>
-      new Promise<void>((resolve) => {
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${def.box}" width="${ICON_SIZE}" height="${ICON_SIZE}" style="color:${hex(colorForKey(name))}">${def.body}</svg>`;
-        const img = new Image();
-        img.onload = () => {
-          iconImages.set(name, img);
-          resolve();
-        };
-        img.onerror = () => resolve();
-        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-      }),
-  );
-  return Promise.all(tasks).then(() => undefined);
-}
-
-export function hasIconLoaded(pic: string): boolean {
-  return iconImages.has(pic.slice(5));
+export function hasIconLoaded(_pic: string): boolean {
+  return false;
 }
 
 const ART_BASE = 'art/';
@@ -102,16 +75,6 @@ export function addPicture(
   pic: string,
   size: number,
 ): Phaser.GameObjects.GameObject {
-  if (isIconPic(pic)) {
-    const name = pic.slice(5);
-    const key = 'icon:' + name;
-    const img = iconImages.get(name);
-    if (img && !scene.textures.exists(key)) scene.textures.addImage(key, img);
-    if (scene.textures.exists(key)) {
-      return scene.add.image(x, y, key).setScale((size * 1.05) / ICON_SIZE);
-    }
-  }
-
   if (isArtPic(pic)) {
     const file = pic.slice(4);
     const key = 'art:' + file;

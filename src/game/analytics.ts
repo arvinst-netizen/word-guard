@@ -1,7 +1,5 @@
 import { sendOracleTelemetry } from './cloud-sync';
 
-const ANALYTICS_KEY = 'phc_pXbMQ3veLCS3ULZgJGorFnXbN56b7zachURAcjyT3VrN';
-const ANALYTICS_HOST = 'https://us.i.posthog.com';
 const TESTER_KEY = 'word-guard:tester';
 const OPT_OUT_KEY = 'word-guard:stats-off';
 const QUEUE_KEY = 'word-guard:stats-queue';
@@ -132,32 +130,14 @@ function readQueue(): QueuedEvent[] {
   }
 }
 
-let flushing = false;
 let flushTimer: number | undefined;
 
-async function flush(): Promise<void> {
-  if (flushing || !enabled()) return;
+function flush(): void {
+  if (!enabled()) return;
   const batch = readQueue();
   if (!batch.length) return;
-  flushing = true;
+  writeLS(QUEUE_KEY, null);
   sendOracleTelemetry(batch);
-  try {
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 10_000);
-    const res = await fetch(`${ANALYTICS_HOST}/batch/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ api_key: ANALYTICS_KEY, batch }),
-      keepalive: true,
-      signal: ctrl.signal,
-    });
-    window.clearTimeout(timer);
-    if (res.ok) writeLS(QUEUE_KEY, JSON.stringify(readQueue().slice(batch.length)));
-  } catch {
-    // keep in queue for retry
-  } finally {
-    flushing = false;
-  }
 }
 
 export function track(event: string, props: Record<string, unknown> = {}): void {
@@ -171,8 +151,6 @@ export function track(event: string, props: Record<string, unknown> = {}): void 
     day_n: dayIndex(),
     version: APP_VERSION,
     build: BUILD_ID,
-    $process_person_profile: false,
-    $geoip_disable: true,
   };
   queue.push({
     event,
@@ -194,7 +172,7 @@ export function track(event: string, props: Record<string, unknown> = {}): void 
 
   writeLS(QUEUE_KEY, JSON.stringify(queue.slice(-200)));
   window.clearTimeout(flushTimer);
-  flushTimer = window.setTimeout(() => void flush(), 3000);
+  flushTimer = window.setTimeout(flush, 3000);
 }
 
 export function trackAppOpen(extra: Record<string, unknown> = {}): void {
@@ -216,7 +194,7 @@ export function trackAppOpen(extra: Record<string, unknown> = {}): void {
     installed: !!window.matchMedia?.('(display-mode: fullscreen), (display-mode: standalone)').matches,
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') void flush();
+    if (document.visibilityState === 'hidden') flush();
   });
-  void flush();
+  flush();
 }

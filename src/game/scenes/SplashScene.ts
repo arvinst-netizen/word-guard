@@ -20,6 +20,19 @@ export class SplashScene extends Phaser.Scene {
   }
 
   create(): void {
+    // 当天已看过开场动画的老访客直接秒进首页（首次 / 换日 / 升级新版仍保留完整仪式感开场）
+    const todayKey = `v${APP_VERSION}:${new Date().toISOString().slice(0, 10)}`;
+    try {
+      const seenKey = 'word-guard:splash-seen';
+      if (localStorage.getItem(seenKey) === todayKey) {
+        this.scene.start('menu');
+        return;
+      }
+      localStorage.setItem(seenKey, todayKey);
+    } catch {
+      // ignore storage errors
+    }
+
     setupCamera(this);
     const W = viewW(this);
     const H = viewH(this);

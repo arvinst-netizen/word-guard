@@ -16,14 +16,25 @@ export type DomViewId =
   | 'placement';
 
 let domNavigateHandler: ((view: DomViewId) => void) | null = null;
+let sceneNavigateHandler: ((sceneKey: string, data?: object) => void) | null = null;
 
 export function registerDomNavigator(fn: (view: DomViewId) => void): void {
   domNavigateHandler = fn;
 }
 
+export function registerSceneNavigator(fn: (sceneKey: string, data?: object) => void): void {
+  sceneNavigateHandler = fn;
+}
+
 export function navigateDomView(view: DomViewId): boolean {
   if (!domNavigateHandler) return false;
   domNavigateHandler(view);
+  return true;
+}
+
+export function navigatePhaserScene(sceneKey: string, data?: object): boolean {
+  if (!sceneNavigateHandler) return false;
+  sceneNavigateHandler(sceneKey, data);
   return true;
 }
 
@@ -67,7 +78,7 @@ export function mountAppShell(parent: HTMLElement, onTabSelect: (tab: ShellTabId
   const brand = el(
     'div',
     { className: 'wg-nav-brand' },
-    el('img', { attrs: { src: 'icon-192.png', alt: '单词守卫' } }),
+    el('img', { attrs: { src: 'icon-192.png', alt: '单词守卫', loading: 'lazy', decoding: 'async' } }),
     el(
       'div',
       {},

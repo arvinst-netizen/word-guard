@@ -4,16 +4,13 @@ import { customDictationLevel, getCourse, type RouteId } from '../../core/conten
 import { wordById, WORDS } from '../../core/content/words';
 import { addDailyBonus, claimParentGoal, limitStatus, makeParentQuiz, parentGoalProgress } from '../../core/parent';
 import { placementLabel } from '../../core/placement';
-import { buildChallengeLevel, buildExpeditionLevel, buildQuick3MinLevel, continueTarget, reviewCandidateCount } from '../../core/progress';
+import { buildChallengeLevel, continueTarget, reviewCandidateCount } from '../../core/progress';
 import { buildSprintTodayLevel, sprintStatus } from '../../core/sprint-plan';
-import { buildWeeklyLevel } from '../../core/weekly';
-import { buildWorldBossLevel } from '../../core/world-boss';
 import {
   CASTLE_NAMES,
   castleTier,
   claimDailyChest,
   dailyStatus,
-  defenseTowers,
   knownWordCount,
   OUTFITS,
   PET_KINDS,
@@ -31,17 +28,13 @@ import {
 import { clearLocationShare, parseLocationShare, type SharedDictationPayload, type SharedGhostPayload } from '../../core/share';
 import { APP_VERSION, track } from '../analytics';
 import { setActiveClassRadar } from '../class-radar';
-import { openCloudSyncDialog, readCloudSyncConfig, resolveShortShare } from '../cloud-sync';
+import { readCloudSyncConfig, resolveShortShare } from '../cloud-sync';
 import { ctx } from '../context';
 import { openCustomDictationDialog } from '../custom-dictation';
 import { maybeShowEnvTip } from '../env-tip';
 import { openFeedbackDialog } from '../feedback';
 import { openPetNameDialog } from '../pet-name';
 import { warmArtFiles } from '../pictures';
-import { openSprintPlanDialog } from '../sprint-modal';
-import { openMicroStoryDialog } from '../story-modal';
-import { openWeeklyLeaderboardDialog } from '../weekly-leaderboard';
-import { openWorldBossDialog } from '../world-boss';
 import {
   drawBackdrop,
   drawBoard,
@@ -57,10 +50,11 @@ import {
 } from '../theme';
 import { makeCastle } from '../ui/castle';
 import { isDialogOpen, openTextDialog } from '../ui/dialog';
-import { navigateDomView } from '../ui/app-shell';
+import { navigateDomView, navigatePhaserScene } from '../ui/app-shell';
 import { makeIcon, type IconName } from '../ui/icons';
 import { MonsterView } from '../ui/monster';
 import { PET_STAGE_SCALES, PetView } from '../ui/pet';
+import { openAudioSettingsModal, openProfilesModal } from '../ui/quick-modals';
 import { makeButton } from '../ui/widgets';
 
 export class MenuScene extends Phaser.Scene {
@@ -210,7 +204,7 @@ export class MenuScene extends Phaser.Scene {
     dockG.strokeRoundedRect(dockX, dockTop, dockW, dockH, 26);
 
     const openMoreModes = () => {
-      if (!navigateDomView('hub')) this.showMoreModes(lim.over);
+      navigateDomView('hub');
     };
     const openDictationDirect = () =>
       openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId }));
@@ -422,7 +416,7 @@ export class MenuScene extends Phaser.Scene {
       textColor: PALETTE.ink,
       fontSize: 19,
     });
-    makeButton(this, 200, topY, 88, 44, '声音', () => this.showAudioPanel(), {
+    makeButton(this, 200, topY, 88, 44, '声音', () => openAudioSettingsModal(), {
       fill: PALETTE.board,
       textColor: PALETTE.ink,
       fontSize: 19,
@@ -436,7 +430,7 @@ export class MenuScene extends Phaser.Scene {
       portrait ? 154 : 186,
       42,
       `${synced ? '☁ ' : teen ? '✦ ' : '👤 '}${activeName} ▾`,
-      () => this.showProfilesPanel(),
+      () => openProfilesModal(() => this.scene.restart()),
       {
         fill: teen ? 0x334155 : 0xfff8e8,
         textColor: teen ? PALETTE.white : PALETTE.ink,
@@ -562,247 +556,6 @@ export class MenuScene extends Phaser.Scene {
     );
   }
 
-  private showProfilesPanel(): void {
-    const c = ctx();
-    const pw = Math.min(viewW(this) - 32, 540);
-    const ph = 460;
-    const { layer, x0, y0, cx } = this.openPanel(pw, ph, '切换小守卫档案');
-
-    layer.add(
-      this.add
-        .text(cx, y0 + 74, '一台设备最多支持 3 个独立档案（二胎/兄妹进度互不干扰）', textStyle(16, PALETTE.inkSoft))
-        .setOrigin(0.5),
-    );
-
-    c.profiles.forEach((p, idx) => {
-      const py = y0 + 128 + idx * 66;
-      const active = p.id === c.activeProfile.id;
-      layer.add(
-        makeButton(
-          this,
-          x0 + 168,
-          py,
-          270,
-          52,
-          `${active ? '✓ ' : ''}${p.name}`,
-          async () => {
-            if (!active) {
-              await c.switchProfile(p.id);
-              this.scene.restart();
-            }
-          },
-          { fill: active ? PALETTE.carrot : PALETTE.board, textColor: active ? PALETTE.white : PALETTE.ink, fontSize: 20 },
-        ),
-      );
-      layer.add(
-        makeButton(
-          this,
-          x0 + pw - (p.id === 'default' ? 92 : 148),
-          py,
-          94,
-          46,
-          '改名',
-          () => {
-            openTextDialog({
-              title: '修改小守卫昵称',
-              message: '给这位小守卫起个好记的名字（最多 12 字）：',
-              text: p.name,
-              readOnly: false,
-              short: true,
-              buttons: [
-                {
-                  label: '保存',
-                  primary: true,
-                  onClick: async (val) => {
-                    await c.renameProfile(p.id, val);
-                    this.scene.restart();
-                    return true;
-                  },
-                },
-              ],
-            });
-          },
-          { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 17 },
-        ),
-      );
-      if (p.id !== 'default') {
-        layer.add(
-          makeButton(
-            this,
-            x0 + pw - 58,
-            py,
-            66,
-            46,
-            '删',
-            async () => {
-              await c.deleteProfile(p.id);
-              this.scene.restart();
-            },
-            { fill: 0xffd6d6, textColor: PALETTE.bad, fontSize: 17 },
-          ),
-        );
-      }
-    });
-
-    const bottomBtnY = y0 + ph - 102;
-    if (c.profiles.length < 3) {
-      layer.add(
-        makeButton(
-          this,
-          cx - 116,
-          bottomBtnY,
-          208,
-          48,
-          '+ 新增小守卫',
-          () => {
-            openTextDialog({
-              title: '新增小守卫档案',
-              message: '输入名字（例如“弟弟”或“姐姐”），将拥有完全独立的学习进度与宠物：',
-              text: `小守卫 ${c.profiles.length + 1}`,
-              readOnly: false,
-              short: true,
-              buttons: [
-                {
-                  label: '创建并切换',
-                  primary: true,
-                  onClick: async (val) => {
-                    await c.addProfile(val);
-                    this.scene.restart();
-                    return true;
-                  },
-                },
-              ],
-            });
-          },
-          { fill: 0xe6f7ed, textColor: PALETTE.ink, fontSize: 18 },
-        ),
-      );
-    }
-    layer.add(
-      makeButton(
-        this,
-        c.profiles.length < 3 ? cx + 116 : cx,
-        bottomBtnY,
-        208,
-        48,
-        '☁️ Oracle 云同步',
-        () => {
-          layer.destroy();
-          openCloudSyncDialog(() => this.scene.restart());
-        },
-        { fill: 0xe8f3ff, textColor: PALETTE.ink, fontSize: 18 },
-      ),
-    );
-    layer.add(makeButton(this, cx, y0 + ph - 38, 140, 46, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 21 }));
-  }
-
-  private showAudioPanel(): void {
-    const c = ctx();
-    const speech = c.platform.speech;
-    const pw = Math.min(viewW(this) - 32, 500);
-    const ph = 428;
-    const { layer, y0, cx } = this.openPanel(pw, ph, '声音与发音设置');
-
-    let musicBtn: Phaser.GameObjects.Container | undefined;
-    let sfxBtn: Phaser.GameObjects.Container | undefined;
-    let usBtn: Phaser.GameObjects.Container | undefined;
-    let ukBtn: Phaser.GameObjects.Container | undefined;
-    const renderSwitches = () => {
-      musicBtn?.destroy();
-      sfxBtn?.destroy();
-      usBtn?.destroy();
-      ukBtn?.destroy();
-      musicBtn = makeButton(
-        this,
-        cx - 104,
-        y0 + 112,
-        186,
-        52,
-        c.platform.music.muted ? '背景音乐：关' : '背景音乐：开',
-        () => {
-          c.setMusicMuted(!c.platform.music.muted);
-          renderSwitches();
-        },
-        { fill: c.platform.music.muted ? 0xe6dccb : 0xd8f5d9, textColor: PALETTE.ink, fontSize: 19 },
-      );
-      sfxBtn = makeButton(
-        this,
-        cx + 104,
-        y0 + 112,
-        186,
-        52,
-        c.platform.sfx.muted ? '按键音效：关' : '按键音效：开',
-        () => {
-          c.setSfxMuted(!c.platform.sfx.muted);
-          renderSwitches();
-        },
-        { fill: c.platform.sfx.muted ? 0xe6dccb : 0xd8f5d9, textColor: PALETTE.ink, fontSize: 19 },
-      );
-      usBtn = makeButton(
-        this,
-        cx - 104,
-        y0 + 178,
-        186,
-        50,
-        c.accent === 'us' ? '✓ 🇺🇸 美音 (真人)' : '🇺🇸 美音 (真人)',
-        () => {
-          c.setAccent('us');
-          c.platform.speech.say('water', { interrupt: true });
-          renderSwitches();
-        },
-        { fill: c.accent === 'us' ? PALETTE.carrot : 0xf4ecda, textColor: c.accent === 'us' ? PALETTE.white : PALETTE.ink, fontSize: 18 },
-      );
-      ukBtn = makeButton(
-        this,
-        cx + 104,
-        y0 + 178,
-        186,
-        50,
-        c.accent === 'uk' ? '✓ 🇬🇧 英音 (真人)' : '🇬🇧 英音 (真人)',
-        () => {
-          c.setAccent('uk');
-          c.platform.speech.say('water', { interrupt: true });
-          renderSwitches();
-        },
-        { fill: c.accent === 'uk' ? 0x2563eb : 0xf4ecda, textColor: c.accent === 'uk' ? PALETTE.white : PALETTE.ink, fontSize: 18 },
-      );
-      layer.add([musicBtn, sfxBtn, usBtn, ukBtn]);
-    };
-    renderSwitches();
-
-    const tip = this.add
-      .text(cx, y0 + 308, '支持美音/英音双真人发音一键切换，点击上方试听确认发音正常', textStyle(16, PALETTE.inkSoft, undefined, { wordWrap: { width: pw - 48 }, align: 'center' }))
-      .setOrigin(0.5);
-    layer.add(tip);
-
-    layer.add(
-      makeButton(
-        this,
-        cx,
-        y0 + 248,
-        250,
-        52,
-        '🔊 试听发音（apple）',
-        () => {
-          tip.setColor('#7a5a40').setText('正在朗读 apple ……');
-          if (speech.test) {
-            speech.test('apple', (ok, detail) => {
-              if (!tip.active) return;
-              if (ok) tip.setColor('#2fa866').setText(`朗读正常（${detail}）`);
-              else tip.setColor('#e0484d').setText(`未能朗读（${detail}），请再点一次；游戏内会自动显示文字。`);
-            });
-          } else {
-            speech.say('apple');
-            tip.setColor('#2fa866').setText('已发送朗读 apple');
-          }
-        },
-        { fill: PALETTE.sun, textColor: PALETTE.ink, fontSize: 20 },
-      ),
-    );
-
-    layer.add(makeButton(this, cx, y0 + ph - 40, 140, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
-  }
-
   private makeSprintBanner(cx: number, y: number, portrait: boolean): void {
     const st = sprintStatus(ctx().engine, ctx().platform.now());
     if (!st || st.expired) return;
@@ -830,299 +583,6 @@ export class MenuScene extends Phaser.Scene {
       const lvl = buildSprintTodayLevel(st);
       this.scene.start('battle', { levelId: lvl.id });
     });
-  }
-
-  private showMoreModes(limitOver: boolean, tab: 'play' | 'study' = 'play'): void {
-    const engine = ctx().engine;
-    const portrait = isPortrait(this);
-    const pw = Math.min(viewW(this) - 24, portrait ? 660 : 900);
-    const ph = Math.min(viewH(this) - 24, portrait ? 790 : 628);
-    const { layer, x0, y0, cx } = this.openPanel(pw, ph, '特训与挑战中心');
-
-    const towers = defenseTowers(engine);
-    layer.add(
-      this.add
-        .text(cx, y0 + 72, `金卡防御工事：${towers.summary}`, textStyle(15, towers.count > 0 ? PALETTE.good : PALETTE.inkSoft))
-        .setOrigin(0.5),
-    );
-
-    // 两大分类切换标签：挑战与肉鸽 / 提分与护眼特训
-    layer.add(
-      makeButton(
-        this,
-        cx - 122,
-        y0 + 110,
-        228,
-        42,
-        '⚔️ 挑战与肉鸽 (7)',
-        () => {
-          layer.destroy();
-          this.showMoreModes(limitOver, 'play');
-        },
-        {
-          fill: tab === 'play' ? PALETTE.carrot : 0xf4ecda,
-          textColor: tab === 'play' ? PALETTE.white : PALETTE.ink,
-          fontSize: 18,
-        },
-      ),
-    );
-    layer.add(
-      makeButton(
-        this,
-        cx + 122,
-        y0 + 110,
-        228,
-        42,
-        '📚 提分与护眼特训 (7)',
-        () => {
-          layer.destroy();
-          this.showMoreModes(limitOver, 'study');
-        },
-        {
-          fill: tab === 'study' ? 0x2563eb : 0xf4ecda,
-          textColor: tab === 'study' ? PALETTE.white : PALETTE.ink,
-          fontSize: 18,
-        },
-      ),
-    );
-
-    const playModes: { title: string; desc: string; fill: number; icon: IconName; onClick: () => void }[] = [
-      {
-        title: '3 分钟速通',
-        desc: '精选 8 词极速守城，上学前/睡前快速保连胜',
-        fill: 0xdcfce7,
-        icon: 'bolt',
-        onClick: () => {
-          layer.destroy();
-          if (limitOver) {
-            this.showRest();
-            return;
-          }
-          const lvl = buildQuick3MinLevel(engine, ctx().platform.now());
-          this.scene.start('battle', { levelId: lvl.id });
-        },
-      },
-      {
-        title: '🐉 全服世界 Boss',
-        desc: '全网共斗周末大魔王，实时削血赢取限定勋章',
-        fill: 0xfee2e2,
-        icon: 'fire',
-        onClick: () => {
-          layer.destroy();
-          openWorldBossDialog(() => {
-            if (limitOver) {
-              this.showRest();
-              return;
-            }
-            const built = buildWorldBossLevel(ctx().platform.now());
-            this.scene.start('battle', { levelId: built.level.id, seed: built.seed });
-          });
-        },
-      },
-      {
-        title: '无尽守卫远征',
-        desc: '12 大遗物 × 4 大流派羁绊 + 词族连携清屏技',
-        fill: 0xfff0d4,
-        icon: 'fire',
-        onClick: () => {
-          layer.destroy();
-          if (limitOver) {
-            this.showRest();
-            return;
-          }
-          const lvl = buildExpeditionLevel(engine);
-          this.scene.start('battle', { levelId: lvl.id });
-        },
-      },
-      {
-        title: '🏆 每周同种子榜',
-        desc: '全网同词序同遗物种子远征，冲击本周 Top 25',
-        fill: 0xfef3c7,
-        icon: 'crown',
-        onClick: () => {
-          layer.destroy();
-          openWeeklyLeaderboardDialog((week) => {
-            if (limitOver) {
-              this.showRest();
-              return;
-            }
-            const built = buildWeeklyLevel(week);
-            this.scene.start('battle', { levelId: built.level.id, seed: built.seed });
-          });
-        },
-      },
-      {
-        title: '60 秒极速配对',
-        desc: '英中连连看狂飙连击，清盘奖励 +3 秒与狂热倍率',
-        fill: 0xe0f2fe,
-        icon: 'bolt',
-        onClick: () => {
-          layer.destroy();
-          if (limitOver) {
-            this.showRest();
-            return;
-          }
-          this.scene.start('speed-match');
-        },
-      },
-      {
-        title: '90 秒守卫挑战',
-        desc: '限时提速冲连击，打完可发好友影子 PK 破纪录',
-        fill: 0xffe4cc,
-        icon: 'bolt',
-        onClick: () => {
-          layer.destroy();
-          if (limitOver) {
-            this.showRest();
-            return;
-          }
-          const lvl = buildChallengeLevel(engine);
-          this.scene.start('battle', { levelId: lvl.id });
-        },
-      },
-      {
-        title: '亲子双人 PK',
-        desc: '同屏分屏抢答，支持“家长晚 1 秒”公平让步',
-        fill: 0xe6f7ed,
-        icon: 'star',
-        onClick: () => {
-          layer.destroy();
-          this.scene.start('duel');
-        },
-      },
-    ];
-
-    const studyModes: { title: string; desc: string; fill: number; icon: IconName; onClick: () => void }[] = [
-      {
-        title: '📝 首字母填空战',
-        desc: '上海中考/KET 真题语境首字母填空，锤炼拼写实战',
-        fill: 0xffedd5,
-        icon: 'pencil',
-        onClick: () => {
-          layer.destroy();
-          navigateDomView('first-letter');
-        },
-      },
-      {
-        title: '🎧 护眼磨耳朵电台',
-        desc: '随车/睡前暗夜纯音频磨耳朵，大热区盲点不伤眼',
-        fill: 0xe0e7ff,
-        icon: 'star',
-        onClick: () => {
-          layer.destroy();
-          navigateDomView('audio-radio');
-        },
-      },
-      {
-        title: '📅 考前冲刺排期',
-        desc: '选定考试单元与天数，自动拆解每天 6 分钟任务',
-        fill: 0xfef3c7,
-        icon: 'tasks',
-        onClick: () => {
-          layer.destroy();
-          openSprintPlanDialog(
-            (lvlId) => this.scene.start('battle', { levelId: lvlId }),
-            () => this.scene.restart(),
-          );
-        },
-      },
-      {
-        title: '📷 粘贴/拍照听写',
-        desc: '支持黑板拍照识词、班级听写短链与共性错词雷达',
-        fill: 0xe8f3ff,
-        icon: 'pencil',
-        onClick: () => {
-          layer.destroy();
-          openCustomDictationDialog((levelId) => this.scene.start('battle', { levelId }));
-        },
-      },
-      {
-        title: '🧩 词块拼句工坊',
-        desc: '用高频真题例句按意群词块拼句，听整句炼语感',
-        fill: 0xecfccb,
-        icon: 'pencil',
-        onClick: () => {
-          layer.destroy();
-          navigateDomView('sentence-builder');
-        },
-      },
-      {
-        title: '专项特训中心',
-        desc: '形近词辨析 · 词性转换 · 高频词组 · 自然拼读',
-        fill: 0xf3e8ff,
-        icon: 'tasks',
-        onClick: () => {
-          layer.destroy();
-          navigateDomView('exam-drill');
-        },
-      },
-      {
-        title: '60 秒微故事',
-        desc: '用刚学过的单词读宠物奇幻冒险，答对领 +150 经验',
-        fill: 0xfde8ef,
-        icon: 'chest',
-        onClick: () => {
-          layer.destroy();
-          const ids = engine.seenWordIds().slice(-8);
-          openMicroStoryDialog(ids);
-        },
-      },
-    ];
-
-    const modes = tab === 'play' ? playModes : studyModes;
-
-    const cols = 2;
-    const gapX = 12;
-    const gapY = 10;
-    const cw = (pw - 44 - gapX) / cols;
-    const ch = portrait ? 132 : 88;
-    const startY = y0 + 142;
-
-    modes.forEach((m, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const bx = x0 + 22 + col * (cw + gapX);
-      const by = startY + row * (ch + gapY);
-      const card = this.add.container(bx + cw / 2, by + ch / 2);
-      const cg = this.add.graphics();
-      cg.fillStyle(PALETTE.ink, 1);
-      cg.fillRoundedRect(-cw / 2 - 3, -ch / 2 - 3, cw + 6, ch + 6, 18);
-      cg.fillStyle(m.fill, 1);
-      cg.fillRoundedRect(-cw / 2, -ch / 2, cw, ch, 15);
-      card.add(cg);
-
-      const iconX = -cw / 2 + 34;
-      card.add(makeIcon(this, m.icon, iconX, portrait ? -32 : -10, 30, PALETTE.ink));
-      card.add(
-        this.add
-          .text(-cw / 2 + 64, portrait ? -32 : -22, m.title, textStyle(portrait ? 22 : 22, PALETTE.ink))
-          .setOrigin(0, 0.5),
-      );
-      card.add(
-        this.add
-          .text(
-            -cw / 2 + (portrait ? 18 : 64),
-            portrait ? 24 : 20,
-            m.desc,
-            textStyle(14, PALETTE.inkSoft, undefined, {
-              wordWrap: { width: cw - (portrait ? 36 : 80), useAdvancedWrap: true },
-            }),
-          )
-          .setOrigin(0, 0.5),
-      );
-
-      card.setSize(cw, ch).setInteractive({ useHandCursor: true });
-      card.on('pointerdown', () => card.setScale(0.97));
-      card.on('pointerout', () => card.setScale(1));
-      card.on('pointerup', () => {
-        card.setScale(1);
-        ctx().platform.sfx.play('tap');
-        m.onClick();
-      });
-      layer.add(card);
-    });
-
-    layer.add(makeButton(this, cx, y0 + ph - 40, 150, 46, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));
   }
 
   private showRest(): void {
@@ -1753,7 +1213,7 @@ export class MenuScene extends Phaser.Scene {
     layer.add(
       makeButton(this, cx - 88, y0 + 500 - 40, 166, 48, '🏰 建设城堡', () => {
         layer.destroy();
-        this.scene.start('castle');
+        navigatePhaserScene('castle');
       }, { fill: PALETTE.good, fontSize: 20 }),
     );
     layer.add(makeButton(this, cx + 88, y0 + 500 - 40, 140, 48, '关闭', () => layer.destroy(), { fill: PALETTE.carrot, fontSize: 22 }));

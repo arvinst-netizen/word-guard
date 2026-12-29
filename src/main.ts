@@ -8,23 +8,16 @@ import { ctx, initContext } from './game/context';
 import { makeEmojiUnsupportedChecker } from './game/emoji';
 import { FONT_CSS, UI_GLYPHS } from './game/fonts';
 import type { PhaserRuntimeHandle } from './game/phaser-runtime';
-import { hasIconLoaded, isArtPic, isIconPic, isTextPic, loadArtManifest, preloadIcons } from './game/pictures';
+import { hasIconLoaded, isArtPic, isIconPic, isTextPic, loadArtManifest } from './game/pictures';
 import { preloadUiArt } from './game/ui-art';
 import {
   mountAppShell,
   registerDomNavigator,
+  registerSceneNavigator,
   type DomViewId,
   type ShellTabId,
 } from './game/ui/app-shell';
 import { syncDocumentSkin } from './game/ui/dom';
-import { renderExamDrillView } from './game/views/exam-drill-view';
-import { renderFirstLetterView } from './game/views/first-letter-view';
-import { renderGrowthView } from './game/views/growth-view';
-import { renderHubView } from './game/views/hub-view';
-import { renderPlacementView } from './game/views/placement-view';
-import { renderRadioView } from './game/views/radio-view';
-import { renderSentenceBuilderView } from './game/views/sentence-builder-view';
-import { renderWorkbenchView } from './game/views/workbench-view';
 import { createWebPlatform } from './platform/web';
 
 const IMMERSIVE_SCENES = new Set(['splash', 'battle', 'result', 'duel', 'speed-match']);
@@ -118,56 +111,86 @@ async function boot(): Promise<void> {
     startScene('battle', { levelId, ...(extra ?? {}) });
   };
 
+  let domViewSeq = 0;
+
   const openDomView = (view: DomViewId) => {
     leaveDomView();
     inDomMode = true;
+    const seq = ++domViewSeq;
     shell.setNavVisible(true);
     shell.setMode('dom');
     shell.domHost.scrollTop = 0;
+    shell.domHost.innerHTML =
+      '<div class="wg-container"><div class="wg-card" style="text-align:center;padding:28px;color:var(--wg-ink-soft);font-weight:700;">加载中…</div></div>';
 
     if (view === 'hub') {
       shell.setActiveTab('hub');
-      renderHubView(shell.domHost, {
-        startBattle,
-        startScene,
-        openDomView: (v) => openDomView(v === 'growth' ? 'growth-wordbook' : v),
-        refreshHome: () => startScene('menu'),
+      void import('./game/views/hub-view').then(({ renderHubView }) => {
+        if (!inDomMode || seq !== domViewSeq) return;
+        renderHubView(shell.domHost, {
+          startBattle,
+          startScene,
+          openDomView: (v) => openDomView(v === 'growth' ? 'growth-wordbook' : v),
+          refreshHome: () => startScene('menu'),
+        });
       });
     } else if (view === 'workbench') {
       shell.setActiveTab('hub');
-      renderWorkbenchView(shell.domHost, () => openDomView('hub'), startBattle);
+      void import('./game/views/workbench-view').then(({ renderWorkbenchView }) => {
+        if (!inDomMode || seq !== domViewSeq) return;
+        renderWorkbenchView(shell.domHost, () => openDomView('hub'), startBattle);
+      });
     } else if (view === 'growth-wordbook' || view === 'growth-stats' || view === 'growth-castle') {
       shell.setActiveTab('growth');
       const sub = view === 'growth-stats' ? 'stats' : view === 'growth-castle' ? 'castle' : 'wordbook';
-      renderGrowthView(
-        shell.domHost,
-        {
-          startBattle,
-          startScene,
-          onSkinChanged: () => runtime?.restartActiveScenes(),
-          onProfileChanged: () => openDomView('growth-stats'),
-        },
-        sub,
-      );
+      void import('./game/views/growth-view').then(({ renderGrowthView }) => {
+        if (!inDomMode || seq !== domViewSeq) return;
+        renderGrowthView(
+          shell.domHost,
+          {
+            startBattle,
+            startScene,
+            onSkinChanged: () => runtime?.restartActiveScenes(),
+            onProfileChanged: () => openDomView('growth-stats'),
+          },
+          sub,
+        );
+      });
     } else if (view === 'exam-drill') {
       shell.setActiveTab('hub');
-      activeDomCleanup = renderExamDrillView(shell.domHost, () => openDomView('hub'));
+      void import('./game/views/exam-drill-view').then(({ renderExamDrillView }) => {
+        if (!inDomMode || seq !== domViewSeq) return;
+        activeDomCleanup = renderExamDrillView(shell.domHost, () => openDomView('hub'));
+      });
     } else if (view === 'audio-radio') {
       shell.setActiveTab('hub');
-      activeDomCleanup = renderRadioView(shell.domHost, () => openDomView('hub'));
+      void import('./game/views/radio-view').then(({ renderRadioView }) => {
+        if (!inDomMode || seq !== domViewSeq) return;
+        activeDomCleanup = renderRadioView(shell.domHost, () => openDomView('hub'));
+      });
     } else if (view === 'first-letter') {
       shell.setActiveTab('hub');
-      activeDomCleanup = renderFirstLetterView(shell.domHost, () => openDomView('hub'));
+      void import('./game/views/first-letter-view').then(({ renderFirstLetterView }) => {
+        if (!inDomMode || seq !== domViewSeq) return;
+        activeDomCleanup = renderFirstLetterView(shell.domHost, () => openDomView('hub'));
+      });
     } else if (view === 'sentence-builder') {
       shell.setActiveTab('hub');
-      activeDomCleanup = renderSentenceBuilderView(shell.domHost, () => openDomView('hub'));
+      void import('./game/views/sentence-builder-view').then(({ renderSentenceBuilderView }) => {
+        if (!inDomMode || seq !== domViewSeq) return;
+        activeDomCleanup = renderSentenceBuilderView(shell.domHost, () => openDomView('hub'));
+      });
     } else if (view === 'placement') {
       shell.setActiveTab('hub');
-      activeDomCleanup = renderPlacementView(shell.domHost, () => openDomView('hub'), startBattle);
+      void import('./game/views/placement-view').then(({ renderPlacementView }) => {
+        if (!inDomMode || seq !== domViewSeq) return;
+        activeDomCleanup = renderPlacementView(shell.domHost, () => openDomView('hub'), startBattle);
+      });
     }
   };
 
   registerDomNavigator(openDomView);
+  registerSceneNavigator(startScene);
 
   const shell = mountAppShell(appRoot, (tab) => {
     ctx().platform.sfx.play('tap');
@@ -190,7 +213,7 @@ async function boot(): Promise<void> {
     onManifestReady: () => shell.refreshIcons(),
   });
 
-  void Promise.all([preloadIcons(), loadArtManifest(applyArtIndex)]).then(() => {
+  void loadArtManifest(applyArtIndex).then(() => {
     const isUnsupportedEmoji = makeEmojiUnsupportedChecker();
     const cleared = clearPicturesWhere((pic) =>
       isTextPic(pic) || isArtPic(pic) ? false : isIconPic(pic) ? !hasIconLoaded(pic) : isUnsupportedEmoji(pic),

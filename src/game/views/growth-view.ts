@@ -20,6 +20,7 @@ import { navigateDomView } from '../ui/app-shell';
 import { copyText, openCustomModal, openTextDialog } from '../ui/dialog';
 import { el, syncDocumentSkin } from '../ui/dom';
 import { createModal } from '../ui/modal';
+import { openAudioSettingsModal, openProfilesModal } from '../ui/quick-modals';
 import { openPrintableWorksheet } from '../worksheet';
 
 export type GrowthSubTab = 'wordbook' | 'stats' | 'castle';
@@ -134,79 +135,6 @@ function openWordDetailModal(entry: BookEntry): void {
   closeBtn.addEventListener('click', () => modal.close());
   modal.foot.appendChild(closeBtn);
   ctx().platform.speech.say(w.en, { interrupt: true });
-}
-
-function openProfilesModal(onChanged: () => void): void {
-  const c = ctx();
-  openCustomModal({
-    title: '切换小守卫档案',
-    size: 'compact',
-    render: (body, close, foot) => {
-      body.appendChild(el('div', { className: 'wg-sub', text: '一台设备最多支持 3 个独立儿童档案（二胎/兄妹进度互不干扰）。' }));
-      for (const p of c.profiles) {
-        const active = p.id === c.activeProfile.id;
-        const row = el('div', { className: 'wg-row', css: 'justify-content:space-between;' });
-        const sw = el('button', {
-          className: `wg-btn wg-btn-sm${active ? ' wg-btn-primary' : ''}`,
-          css: 'flex:1;',
-          text: `${active ? '✓ ' : ''}${p.name}`,
-          attrs: { type: 'button' },
-        });
-        sw.addEventListener('click', async () => {
-          if (!active) {
-            await c.switchProfile(p.id);
-            close();
-            onChanged();
-          }
-        });
-        const ren = el('button', { className: 'wg-btn wg-btn-sm wg-btn-sun', text: '改名', attrs: { type: 'button' } });
-        ren.addEventListener('click', () => {
-          close();
-          openTextDialog({
-            title: '修改小守卫昵称',
-            message: '最多 12 字：',
-            text: p.name,
-            readOnly: false,
-            short: true,
-            buttons: [
-              {
-                label: '保存',
-                primary: true,
-                onClick: async (val) => {
-                  await c.renameProfile(p.id, val);
-                  onChanged();
-                  return true;
-                },
-              },
-            ],
-          });
-        });
-        row.append(sw, ren);
-        if (p.id !== 'default') {
-          const del = el('button', { className: 'wg-btn wg-btn-sm wg-btn-danger', text: '删', attrs: { type: 'button' } });
-          del.addEventListener('click', async () => {
-            await c.deleteProfile(p.id);
-            close();
-            onChanged();
-          });
-          row.appendChild(del);
-        }
-        body.appendChild(row);
-      }
-      if (c.profiles.length < 3) {
-        const addBtn = el('button', { className: 'wg-btn wg-btn-green', text: '+ 新增小守卫档案', attrs: { type: 'button' } });
-        addBtn.addEventListener('click', async () => {
-          await c.addProfile(`小守卫 ${c.profiles.length + 1}`);
-          close();
-          onChanged();
-        });
-        foot.appendChild(addBtn);
-      }
-      const closeBtn = el('button', { className: 'wg-btn', text: '关闭', attrs: { type: 'button' } });
-      closeBtn.addEventListener('click', close);
-      foot.appendChild(closeBtn);
-    },
-  });
 }
 
 function openDailyLimitModal(onChanged: () => void): void {
@@ -583,6 +511,7 @@ export function renderGrowthView(
       addTool('🎯 亲子约定目标', '', () => openParentGoalDialog(() => rerender()));
       addTool('☁️ Oracle 云同步', 'wg-btn-blue', () => openCloudSyncDialog(() => actions.onProfileChanged()));
       addTool('👤 切换孩子档案', '', () => openProfilesModal(() => actions.onProfileChanged()));
+      addTool('🔊 声音与美英音', '', () => openAudioSettingsModal());
       addTool(`⏱️ 每日上限 (${engine.data.limit?.minutes || '不限'})`, '', () => openDailyLimitModal(() => rerender()));
       addTool(getSkin() === 'teen' ? '☀️ 切回童趣绘本风' : '🌙 切换少年星空风', '', () => {
         const next = getSkin() === 'teen' ? 'kid' : 'teen';
