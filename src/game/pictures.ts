@@ -54,11 +54,21 @@ export async function loadArtManifest(
 ): Promise<number> {
   if (typeof fetch === 'undefined' || location.protocol === 'file:') return 0;
   try {
+    let rejectedSet = new Set<string>();
     const [index, reject] = await Promise.all([
-      fetchJsonFast<{ files?: Record<string, string>; complete?: boolean }>('art/index.json'),
-      fetchJsonFast<string[]>('art/reject.json'),
+      fetchJsonFast<{ files?: Record<string, string>; complete?: boolean }>(
+        'art/index.json',
+        2500,
+        (fresh) => {
+          if (fresh?.files) apply(fresh.files, rejectedSet, fresh.complete === true);
+        },
+      ),
+      fetchJsonFast<string[]>('art/reject.json', 2500, (fresh) => {
+        rejectedSet = new Set(fresh ?? []);
+      }),
     ]);
-    return index?.files ? apply(index.files, new Set(reject ?? []), index.complete === true) : 0;
+    rejectedSet = new Set(reject ?? []);
+    return index?.files ? apply(index.files, rejectedSet, index.complete === true) : 0;
   } catch {
     return 0;
   }

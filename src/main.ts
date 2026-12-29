@@ -1,6 +1,7 @@
 import './game/ui/design-tokens.css';
 import { applyArtIndex } from './core/content/art';
 import { clearPicturesWhere } from './core/content/words';
+import { petState, rankForXp } from './core/rewards';
 import { trackAppOpen } from './game/analytics';
 import { autoSyncOnBoot } from './game/cloud-sync';
 import { ctx, initContext } from './game/context';
@@ -43,7 +44,7 @@ async function loadFonts(): Promise<void> {
     document.fonts.load('700 40px "Baloo 2"', 'Word'),
     document.fonts.load('40px "ZCOOL KuaiLe"', UI_GLYPHS),
   ]).catch(() => undefined);
-  await Promise.race([done, new Promise((r) => setTimeout(r, 1500))]);
+  await Promise.race([done, new Promise((r) => setTimeout(r, 450))]);
 }
 
 function registerServiceWorker(): void {
@@ -59,21 +60,21 @@ function registerServiceWorker(): void {
 
 async function boot(): Promise<void> {
   syncDocumentSkin();
+  const hash = location.hash;
+  const wantsDomOnly = hash === '#workbench' || hash === '#hub' || hash === '#growth';
+
+  // 首屏即刻并行启动 Phaser 引擎拆包下载（避免串行等待图片/清单后再发现 phaser.js，手机 5G 立省 3–5 秒）
+  let phaserModPromise: Promise<typeof import('./game/phaser-runtime')> | null = wantsDomOnly
+    ? null
+    : import('./game/phaser-runtime');
+  const loadPhaserModule = () => {
+    if (!phaserModPromise) phaserModPromise = import('./game/phaser-runtime');
+    return phaserModPromise;
+  };
+
   const platform = createWebPlatform();
   await Promise.all([initContext(platform), loadFonts()]);
   void autoSyncOnBoot();
-  await Promise.all([preloadIcons(), loadArtManifest(applyArtIndex), preloadUiArt()]);
-
-  trackAppOpen({
-    sessions: (ctx().engine.data.sessions ?? []).length,
-    xp: ctx().engine.xp,
-  });
-
-  const isUnsupportedEmoji = makeEmojiUnsupportedChecker();
-  const cleared = clearPicturesWhere((pic) =>
-    isTextPic(pic) || isArtPic(pic) ? false : isIconPic(pic) ? !hasIconLoaded(pic) : isUnsupportedEmoji(pic),
-  );
-  if (cleared > 0) console.info(`这台设备有 ${cleared} 个图显示不出来，已改为显示文字`);
 
   const appRoot = document.getElementById('app') ?? document.body;
   let runtime: PhaserRuntimeHandle | null = null;
@@ -97,7 +98,7 @@ async function boot(): Promise<void> {
   const ensurePhaser = (): Promise<PhaserRuntimeHandle> => {
     if (runtime) return Promise.resolve(runtime);
     if (!runtimePromise) {
-      runtimePromise = import('./game/phaser-runtime').then(({ createPhaserRuntime }) => {
+      runtimePromise = loadPhaserModule().then(({ createPhaserRuntime }) => {
         runtime = createPhaserRuntime(shell.stageHost, syncShellWithScene);
         return runtime;
       });
@@ -177,18 +178,45 @@ async function boot(): Promise<void> {
   });
   shell.refreshIcons();
 
-  document.getElementById('loading')?.remove();
+  // 后台非阻塞预加载：优先只拉取当前城堡/宠物与导航图标，词图清单与 SVG 图标后台就绪，不再阻塞首屏
+  const petKeys = ['dragon', 'fox', 'owl'] as const;
+  const rank = rankForXp(ctx().engine.xp);
+  const castleTier = Math.min(4, Math.floor(rank.index / 2));
+  const ps = petState(ctx().engine);
+  const priorityUi = [`castle-${castleTier}`, `pet-${petKeys[ps?.kind ?? 0]}-${Math.max(0, Math.min(5, ps?.stage ?? 0))}`];
 
-  // 按需支持直接深度进入 DOM 视图（如 #workbench / #hub），否则异步加载 Phaser 舞台
-  const hash = location.hash;
+  void preloadUiArt({
+    priority: priorityUi,
+    onManifestReady: () => shell.refreshIcons(),
+  });
+
+  void Promise.all([preloadIcons(), loadArtManifest(applyArtIndex)]).then(() => {
+    const isUnsupportedEmoji = makeEmojiUnsupportedChecker();
+    const cleared = clearPicturesWhere((pic) =>
+      isTextPic(pic) || isArtPic(pic) ? false : isIconPic(pic) ? !hasIconLoaded(pic) : isUnsupportedEmoji(pic),
+    );
+    if (cleared > 0) console.info(`这台设备有 ${cleared} 个图显示不出来，已改为显示文字`);
+  });
+
+  trackAppOpen({
+    sessions: (ctx().engine.data.sessions ?? []).length,
+    xp: ctx().engine.xp,
+  });
+
+  // 按需支持直接深度进入 DOM 视图（如 #workbench / #hub），否则直接挂载已预热的 Phaser 舞台
   if (hash === '#workbench') {
+    document.getElementById('loading')?.remove();
     openDomView('workbench');
   } else if (hash === '#hub') {
+    document.getElementById('loading')?.remove();
     openDomView('hub');
   } else if (hash === '#growth') {
+    document.getElementById('loading')?.remove();
     openDomView('growth-stats');
   } else {
-    void ensurePhaser();
+    void ensurePhaser().finally(() => {
+      document.getElementById('loading')?.remove();
+    });
   }
 
   let resizeTimer = 0;

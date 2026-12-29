@@ -1,3 +1,4 @@
+import { fetchJsonFast } from '../game/net';
 import type {
   MusicAdapter,
   MusicMood,
@@ -382,14 +383,18 @@ class RecordedSpeechAdapter implements SpeechAdapter {
     this.bus = bus;
     this.fallback = fallback;
     if (typeof fetch !== 'undefined' && location.protocol !== 'file:') {
-      fetch(this.base + 'index.json', { cache: 'no-cache' })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data: { files?: Record<string, string>; voice?: string } | null) => {
-          if (data?.files) {
-            this.files = data.files;
-            this.voice = data.voice ?? '';
-          }
-        })
+      const applyUs = (data: { files?: Record<string, string>; voice?: string } | null) => {
+        if (data?.files) {
+          this.files = data.files;
+          this.voice = data.voice ?? '';
+        }
+      };
+      void fetchJsonFast<{ files?: Record<string, string>; voice?: string }>(
+        this.base + 'index.json',
+        2500,
+        applyUs,
+      )
+        .then(applyUs)
         .catch(() => undefined);
     }
   }
@@ -399,11 +404,11 @@ class RecordedSpeechAdapter implements SpeechAdapter {
     this.fallback.setAccent(accent);
     if (accent === 'uk' && !this.ukChecked && typeof fetch !== 'undefined' && location.protocol !== 'file:') {
       this.ukChecked = true;
-      fetch('audio/uk/index.json', { cache: 'no-cache' })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data: { files?: Record<string, string> } | null) => {
-          if (data?.files) this.ukFiles = data.files;
-        })
+      const applyUk = (data: { files?: Record<string, string> } | null) => {
+        if (data?.files) this.ukFiles = data.files;
+      };
+      void fetchJsonFast<{ files?: Record<string, string> }>('audio/uk/index.json', 2500, applyUk)
+        .then(applyUk)
         .catch(() => undefined);
     }
   }
