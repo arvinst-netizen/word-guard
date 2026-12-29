@@ -148,7 +148,7 @@ export function renderHubView(host: HTMLElement, actions: HubActions): void {
       section: 'exam',
       title: '专项特训中心（204 题）',
       desc: '形近词辨析 52 · 词性转换 60 · 高频搭配 50 · 自然拼读 42',
-      badge: 'v6.1 扩容',
+      badge: '204 题',
       icon: 'icon-tasks',
       fallback: '🎯',
       run: () => actions.openDomView('exam-drill'),

@@ -26,7 +26,9 @@
       content="覆盖上海沪教 1–9 年级、全国人教版 3–9 年级、中考 1771 词与剑桥 Flyers/KET/PET（4,109 词、13,850 条美英双真人发音）。支持班群听写工作台、拼写错因处方、A4 错词卷打印、204 题专项特训与护眼磨耳朵电台。"
     />
     <meta property="og:url" content="https://playwordguard.com/guide.html" />
-    <meta property="og:image" content="https://playwordguard.com/icon-512.png" />
+    <meta property="og:image" content="https://playwordguard.com/og-cover.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
 
     <!-- 结构化数据：WebApplication + FAQPage -->
@@ -49,7 +51,7 @@
               "price": "0",
               "priceCurrency": "CNY"
             },
-            "image": "https://playwordguard.com/icon-512.png",
+            "image": "https://playwordguard.com/og-cover.png",
             "description": "面向中国中小学生的免费无广告英语听写与词汇巩固工具（v8.0），覆盖上海沪教版小学1-5年级、初中6-9年级、全国人教版小学3-6年级与新版初中7-9年级、上海中考核心1771词与剑桥Starters/Movers/Flyers/KET/PET（共4,109词）。"
           },
           {
@@ -206,6 +208,42 @@
         border-radius: 999px;
         border: 3px solid var(--ink);
       }
+      .btn-secondary:hover {
+        background: #fff7e6;
+      }
+      .quick-links {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin-top: 14px;
+      }
+      .quick-pill {
+        display: inline-block;
+        background: #fffdf7;
+        color: var(--ink);
+        text-decoration: none;
+        font-weight: 800;
+        font-size: 14px;
+        padding: 8px 16px;
+        border-radius: 999px;
+        border: 2px solid var(--ink);
+        box-shadow: 0 3px 0 rgba(74, 47, 27, 0.16);
+      }
+      .quick-pill:hover {
+        background: var(--gold);
+      }
+      .box-link {
+        display: inline-block;
+        margin-top: 8px;
+        color: var(--orange-dark);
+        font-weight: 800;
+        font-size: 14px;
+        text-decoration: none;
+      }
+      .box-link:hover {
+        text-decoration: underline;
+      }
       .stats {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
@@ -317,7 +355,12 @@
         </p>
         <div class="cta-row">
           <a class="btn-primary" href="./">▶ 立即免费开始听写与练习</a>
-          <a class="btn-secondary" href="#parents">查看家长与听写工具 ↓</a>
+          <a class="btn-secondary" href="./#workbench">👩‍🏫 直达班群工作台（秒开）</a>
+        </div>
+        <div class="quick-links" aria-label="快捷直达入口">
+          <a class="quick-pill" href="./#hub">🎯 204 题特训 &amp; 护眼磨耳朵</a>
+          <a class="quick-pill" href="./#growth">🩺 拼写错因体检 &amp; A4 错词卷</a>
+          <a class="quick-pill" href="#parents">📖 查看完整家长指南 ↓</a>
         </div>
 
         <div class="stats" aria-label="核心数据概览">
@@ -348,36 +391,42 @@
             <p>
               首屏直达！直接粘贴老师发的文字词单，或<strong>拍照/选图本地识别黑板与课本词表</strong>（纯本地识别不上传原图），3 秒自动匹配真人发音生成听写，并一键导出成绩单与全班听写超短链。
             </p>
+            <a class="box-link" href="./#workbench">立即打开班群与词表工作台 →</a>
           </div>
           <div class="box">
             <h3>📊 班级听写「共性错词雷达」（隐私友好）</h3>
             <p>
               把全班听写短链发到微信群后，自动匿名聚合全班交卷人数、平均正确率与<strong>全班最易错 Top 6 词</strong>（不晒个人倒数），支持一键生成全班错词复练链接。
             </p>
+            <a class="box-link" href="./#workbench">10 秒免登录布置班群听写 →</a>
           </div>
           <div class="box">
             <h3>🖨️ 一键打印 A4《专属消灭错词默写卷》</h3>
             <p>
               学习记录页直接导出带<strong>音节拆分、词族联想、语境例句挖空、四线三格与家长折页答案区</strong>的 A4 错词卷，屏幕听写完立刻纸笔落实。
             </p>
+            <a class="box-link" href="./#growth">前往拼写错因体检与错词卷 →</a>
           </div>
           <div class="box">
             <h3>📝 上海中考 / 剑桥 KET·PET 首字母填空 &amp; 词块拼句</h3>
             <p>
-              盘活 3,000+ 真题例句，新增<strong>首字母填空语境战</strong>与<strong>意群词块拼句工坊</strong>，配合原有形近词辨析、词性转换、高频词组与自然拼读专练，直击考场拉分题。
+              盘活 3,000+ 真题例句，内置<strong>首字母填空语境战</strong>与<strong>意群词块拼句工坊</strong>，配合形近词辨析、词性转换、高频词组与自然拼读专练，直击考场拉分题。
             </p>
+            <a class="box-link" href="./#hub">直达 204 题特训与首字母填空 →</a>
           </div>
           <div class="box">
             <h3>📅 考前 N 天智能冲刺排期</h3>
             <p>
               选定校内考试单元与剩余天数，系统按 FSRS 记忆曲线自动拆解每天 6–8 分钟的「听音速认 → 补字母 → 整词听写」任务，并在首页展示实时倒计时。
             </p>
+            <a class="box-link" href="./#hub">开启考前冲刺排期 →</a>
           </div>
           <div class="box">
             <h3>🎧 随车 / 睡前护眼磨耳朵电台</h3>
             <p>
               暗夜低眩光界面 + 超大盲点按钮，自动循环播放「英文两遍 → 思考停顿 → 揭晓中文与例句」，上学路上与睡前 5 分钟不盯屏也能巩固弱词。
             </p>
+            <a class="box-link" href="./#hub">进入护眼磨耳朵电台 →</a>
           </div>
         </div>
       </section>
@@ -398,7 +447,7 @@
           <div class="box">
             <h3>📘 剑桥英语完整 5 级路线（YLE → 通用五级）</h3>
             <ul>
-              <li><strong>Starters、Movers &amp; Flyers</strong>：v6.1 全新补齐 <strong>A2 Flyers（32 个主题单元）</strong>，完整覆盖少儿剑桥三级。</li>
+              <li><strong>Starters、Movers &amp; Flyers</strong>：完整补齐 <strong>A2 Flyers（32 个主题单元）</strong>，全面覆盖少儿剑桥三级。</li>
               <li><strong>KET（A2 Key）</strong>：90 单元、1,446 词，全配<strong>例句填空＋整句真人录音</strong>。</li>
               <li><strong>PET（B1 Preliminary）</strong>：85 单元进阶词表与例句语境巩固。</li>
               <li>内置 <strong>24 题水平测试</strong>（含 Flyers 段位），5 分钟定位孩子最合适的起步单元。</li>
@@ -413,7 +462,7 @@
           <div class="box">
             <h3>🚫 防乱蒙 + 动态心流 AI 导演 + 阶梯形近干扰</h3>
             <p>
-              「一题一次机会」杜绝乱点瞎蒙（纯乱点胜率不到 6%）；v6.0 内置<strong>动态心流 AI 导演</strong>（连错自动温柔减速保护信心、熟练平滑提速）与<strong>阶梯形近干扰项</strong>（初学避坑、熟练后精准锤炼 <code>quiet/quite</code> 等易混词）。
+              「一题一次机会」杜绝乱点瞎蒙（纯乱点胜率不到 6%）；内置<strong>动态心流 AI 导演</strong>（连错自动温柔减速保护信心、熟练平滑提速）与<strong>阶梯形近干扰项</strong>（初学避坑、熟练后精准锤炼 <code>quiet/quite</code> 等易混词）。
             </p>
           </div>
           <div class="box">
