@@ -85,4 +85,4 @@ jobs:
         run: |
           curl -fsS -X POST "https://api.indexnow.org/indexnow" \
             -H "Content-Type: application/json; charset=utf-8" \
-            --data '{"host":"playwordguard.com","key":"7e4b9c2a5f1d8036c4e9a2b7d1f0583c","keyLocation":"https://playwordguard.com/7e4b9c2a5f1d8036c4e9a2b7d1f0583c.txt","urlList":["https://playwordguard.com/","https://playwordguard.com/guide.html","https://playwordguard.com/llms.txt"]}' || true
+            --data '{"host":"playwordguard.com","key":"7e4b9c2a5f1d8036c4e9a2b7d1f0583c","keyLocation":"https://playwordguard.com/7e4b9c2a5f1d8036c4e9a2b7d1f0583c.txt","urlList":["https://playwordguard.com/","https://playwordguard.com/guide.html","https://playwordguard.com/llms.txt","https://playwordguard.com/pep-english.html","https://playwordguard.com/shanghai-hujiao.html","https://playwordguard.com/cambridge-test.html","https://playwordguard.com/photo-dictation.html"]}' || true

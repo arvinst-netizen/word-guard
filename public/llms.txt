@@ -30,3 +30,7 @@
 ## 专题与索引页面
 - [首页直接开始听写](https://playwordguard.com/)
 - [v8.0 家长与功能完整指南](https://playwordguard.com/guide.html)
+- [全国人教版 3-9 年级同步听写](https://playwordguard.com/pep-english.html)
+- [上海沪教版 1-9 年级与中考首字母填空](https://playwordguard.com/shanghai-hujiao.html)
+- [剑桥 5 级水平测试与双口音词库](https://playwordguard.com/cambridge-test.html)
+- [拍照秒开听写与 A4 错词默写卷工具](https://playwordguard.com/photo-dictation.html)
