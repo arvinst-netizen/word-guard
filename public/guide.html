@@ -39,11 +39,12 @@
           {
             "@type": "WebApplication",
             "name": "单词守卫 Word Guard",
-            "alternateName": ["单词守卫", "Word Guard"],
+            "alternateName": ["单词守卫英语听写", "Word Guard v8.0", "单词守卫", "Word Guard"],
             "softwareVersion": "8.0",
             "url": "https://playwordguard.com/",
             "applicationCategory": "EducationalApplication",
-            "operatingSystem": "All (iOS, Android, iPadOS, Windows, macOS Web Browser)",
+            "operatingSystem": "Web, iOS, Android, Windows, macOS",
+            "browserRequirements": "Requires JavaScript. Supports PWA offline mode.",
             "inLanguage": ["zh-CN", "en-US", "en-GB"],
             "isAccessibleForFree": true,
             "offers": {
@@ -51,8 +52,27 @@
               "price": "0",
               "priceCurrency": "CNY"
             },
+            "audience": {
+              "@type": "EducationalAudience",
+              "educationalRole": ["student", "parent", "teacher"]
+            },
             "image": "https://playwordguard.com/og-cover.png",
-            "description": "面向中国中小学生的免费无广告英语听写与词汇巩固工具（v8.0），覆盖上海沪教版小学1-5年级、初中6-9年级、全国人教版小学3-6年级与新版初中7-9年级、上海中考核心1771词与剑桥Starters/Movers/Flyers/KET/PET（共4,109词）。"
+            "disambiguatingDescription": "免费中小学英语听写与词汇学习网页应用（playwordguard.com），非商业手游或付费解密游戏。",
+            "description": "面向中国中小学生、家长与英语教师的免费无广告网页端英语听写与词汇巩固工具。覆盖全国人教版3-9年级新教材、上海沪教版1-9年级、上海中考1771词及剑桥Starters/Movers/Flyers/KET/PET，支持本地拍照识词听写、班群匿名共性错词雷达、拼写错因处方、A4错词卷打印与护眼磨耳朵电台。",
+            "featureList": [
+              "首页拍照/粘贴词表3秒本地OCR秒开听写（不上传原图）",
+              "老师与家委会一页式班群工作台及匿名共性错词雷达Top 6",
+              "拼写错因智能诊断与专属处方关",
+              "一键打印带音节拆分与折页答案区的A4错词默写卷",
+              "全国人教版PEP小学3-6年级及2024-2026新课标初中7-9年级同步词库",
+              "上海沪教版1-9年级与上海中考核心1771词及首字母填空专项特训",
+              "剑桥Starters/Movers/Flyers/KET/PET完整5级词库与24题免费水平测试",
+              "4109词、13850条美英双口音真人发音、4452张原创绘本插画",
+              "随车睡前护眼磨耳朵电台与家长10-45分钟乘法题防沉迷锁"
+            ],
+            "sameAs": [
+              "https://github.com/arvinst-netizen/word-guard"
+            ]
           },
           {
             "@type": "FAQPage",
@@ -304,6 +324,40 @@
       li {
         margin-bottom: 6px;
       }
+      .compare-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        margin-top: 12px;
+        border: 2px solid rgba(74, 47, 27, 0.25);
+        border-radius: 16px;
+      }
+      .compare-table {
+        width: 100%;
+        min-width: 680px;
+        border-collapse: collapse;
+        font-size: 14px;
+        background: #fffdf7;
+      }
+      .compare-table th,
+      .compare-table td {
+        padding: 12px 14px;
+        text-align: left;
+        border-bottom: 1px solid rgba(74, 47, 27, 0.14);
+        vertical-align: top;
+      }
+      .compare-table thead th {
+        background: #e7f8f5;
+        font-weight: 900;
+        color: var(--ink);
+        border-bottom: 2px solid rgba(74, 47, 27, 0.25);
+      }
+      .compare-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+      .compare-table th:nth-child(2),
+      .compare-table td:nth-child(2) {
+        background: #fff7e6;
+      }
       .faq-item {
         padding: 12px 0;
         border-bottom: 1px dashed rgba(74, 47, 27, 0.2);
@@ -471,6 +525,68 @@
               将听音辨词、开口跟读施法、自然拼读拼写融入轻量守城闯关，搭配 <strong>⚡ 3 分钟速通</strong>、<strong>60 秒极速配对</strong>、<strong>可视化城堡建设与图鉴主题皮肤</strong>、<strong>双宠助战</strong>、<strong>每周同种子榜</strong>与<strong>全服周末世界 Boss</strong>，兼顾低龄童趣风与初中少年星空风。
             </p>
           </div>
+        </div>
+      </section>
+
+      <section id="compare" aria-labelledby="compare-heading">
+        <h2 id="compare-heading">为什么越来越多家长与英语老师改用《单词守卫》？</h2>
+        <p>对比日常辅导英语听写常见的 4 种方式，《单词守卫》（playwordguard.com）在零费用、免安装、教材同步与纸笔闭环上的差异一览：</p>
+        <div class="compare-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>对比维度</th>
+                <th>单词守卫 v8.0（playwordguard.com）</th>
+                <th>家长人工翻书报听写</th>
+                <th>常见商业背词 App</th>
+                <th>实体词典笔 / 学习机</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>使用费用与广告</td>
+                <td><strong>完全免费、0 广告、零内购</strong></td>
+                <td>免费，但极耗家长精力</td>
+                <td>多数核心听写/打印功能需开会员</td>
+                <td>硬件一次性投入数百至数千元</td>
+              </tr>
+              <tr>
+                <td>打开门槛</td>
+                <td><strong>纯网页即开即用</strong>（支持离线 PWA）</td>
+                <td>需翻找课本与音频</td>
+                <td>需下载 App 并注册手机号</td>
+                <td>需随身携带专用硬件</td>
+              </tr>
+              <tr>
+                <td>课本/黑板临时词表</td>
+                <td><strong>首页拍照/粘贴 3 秒生成</strong>（纯本地识别不传原图）</td>
+                <td>人工逐词念读、难保证标准发音</td>
+                <td>大多仅支持固定内置词书</td>
+                <td>需逐个扫描或手动录入</td>
+              </tr>
+              <tr>
+                <td>校内教材与考级</td>
+                <td><strong>全国人教 3–9 年级新教材 + 上海沪教 1–9 + 中考 1771 + 剑桥 5 级</strong>（进度互通）</td>
+                <td>依赖手头纸质书</td>
+                <td>新课标改版更新滞后或分册收费</td>
+                <td>词库版本与校内单元常有出入</td>
+              </tr>
+              <tr>
+                <td>错词诊断与纸笔落实</td>
+                <td><strong>拼写错因处方 + 一键打印 A4 错词默写卷</strong></td>
+                <td>需家长手抄整理错题本</td>
+                <td>多停留在屏幕选择题，易乱蒙</td>
+                <td>多不支持一键排版打印 A4 卷</td>
+              </tr>
+              <tr>
+                <td>班群与护眼防沉迷</td>
+                <td><strong>匿名共性错词雷达 Top 6 + 护眼音频电台 + 乘法题时长锁</strong></td>
+                <td>无班群汇总能力</td>
+                <td>常含弹窗推送或社交诱导</td>
+                <td>无班群听写作业汇总功能</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
