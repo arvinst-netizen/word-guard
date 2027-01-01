@@ -6,7 +6,8 @@
     "test": "vitest run",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "seo:units": "node scripts/build-seo-units.mjs --all"
   },
   "dependencies": {
     "phaser": "^4.2.1"

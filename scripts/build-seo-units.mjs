@@ -543,33 +543,92 @@ ${blocks}
     .join('\n');
 
   const pageUrl = `${SITE_ORIGIN}/words/index.html`;
+  const title = '中小学与剑桥英语分单元单词表大全（人教版/沪教版/剑桥5级）｜单词守卫';
+  const description = `单词守卫 v8.0 全部 ${entries.length} 个分单元英语单词表总目录：覆盖全国人教版 PEP 3–9 年级、上海沪教版 1–9 年级与中考 1771 词、剑桥 Starters/Movers/Flyers/KET/PET，全部支持免费真人发音在线听写与 A4 错词卷打印。`;
+  const indexJsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: '单词守卫首页', item: `${SITE_ORIGIN}/` },
+          { '@type': 'ListItem', position: 2, name: '全部分单元英语单词表索引', item: pageUrl },
+        ],
+      },
+      {
+        '@type': 'CollectionPage',
+        name: title,
+        url: pageUrl,
+        inLanguage: 'zh-CN',
+        description,
+        isPartOf: {
+          '@type': 'WebSite',
+          name: '单词守卫 Word Guard',
+          url: `${SITE_ORIGIN}/`,
+        },
+        numberOfItems: entries.length,
+      },
+    ],
+  };
+
   return `<!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>中小学与剑桥英语分单元单词表大全（人教版/沪教版/剑桥5级）｜单词守卫</title>
-    <meta name="description" content="单词守卫 v8.0 全部 ${entries.length} 个分单元英语单词表总目录：覆盖全国人教版 PEP 3–9 年级、上海沪教版 1–9 年级与中考 1771 词、剑桥 Starters/Movers/Flyers/KET/PET，全部支持免费真人发音在线听写。" />
+    <title>${escHtml(title)}</title>
+    <meta name="description" content="${escHtml(description)}" />
+    <meta name="keywords" content="中小学英语单词表大全,人教版英语单词表,上海沪教版英语单词表,上海中考1771词,剑桥KET单词表,免费英语听写,单词守卫" />
     <link rel="canonical" href="${pageUrl}" />
     <link rel="icon" type="image/png" href="../icon-192.png" />
+    <link rel="apple-touch-icon" href="../icon-180.png" />
+    <meta name="theme-color" content="#c9f0ee" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="单词守卫 Word Guard" />
+    <meta property="og:title" content="${escHtml(title)}" />
+    <meta property="og:description" content="${escHtml(description)}" />
+    <meta property="og:url" content="${pageUrl}" />
+    <meta property="og:image" content="${SITE_ORIGIN}/og-cover.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <script type="application/ld+json">${escJson(indexJsonLd)}</script>
     <style>
-      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: #4a2f1b; background: #fffaf0; line-height: 1.65; }
+      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: #4a2f1b; background: linear-gradient(180deg, #c9f0ee 0%, #e7f8f5 220px, #fffaf0 420px); line-height: 1.65; }
       .wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
-      h1 { margin: 0 0 8px; font-size: 28px; }
+      .hero { background: #fffdf7; border: 3px solid #4a2f1b; border-radius: 22px; padding: 22px 20px; box-shadow: 0 7px 0 rgba(74,47,27,.14); }
+      h1 { margin: 8px 0; font-size: clamp(22px, 4vw, 29px); }
       section { margin-top: 22px; background: #fffdf7; border: 2px solid #e6d8c3; border-radius: 18px; padding: 18px; }
       h2 { margin: 0 0 12px; color: #0f766e; font-size: 20px; }
       .book { margin-top: 14px; }
       .book h3 { margin: 0 0 8px; font-size: 16px; }
       .links { display: flex; flex-wrap: wrap; gap: 8px; }
       .links a { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #eefaf7; border: 1px solid #b8e2db; color: #0f766e; font-size: 13px; font-weight: 700; text-decoration: none; }
+      .links a:hover { border-color: #0f766e; background: #dff5f0; }
+      .site-nav { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 24px; font-size: 13.5px; }
+      .site-nav a { color: #0f766e; font-weight: 700; text-decoration: none; background: #fff; border: 1.5px solid #cde8e3; border-radius: 999px; padding: 5px 12px; }
+      footer { text-align: center; margin-top: 18px; color: #755337; font-size: 13px; }
     </style>
   </head>
   <body>
     <main class="wrap">
-      <p><a href="../" style="color:#0f766e;font-weight:700;text-decoration:none;">← 返回单词守卫首页</a></p>
-      <h1>《单词守卫》v8.0 全部分单元英语单词表索引（共 ${entries.length} 单元）</h1>
-      <p>点击任意单元即可查看完整单词表、自然拼读拆分与中文释义，并一键开启美英双真人发音免费听写。</p>
+      <div class="hero">
+        <p style="margin:0 0 6px;"><a href="../" style="color:#0f766e;font-weight:700;text-decoration:none;">← 返回单词守卫首页</a></p>
+        <h1>《单词守卫》v8.0 全部分单元英语单词表索引（共 ${entries.length} 单元）</h1>
+        <p style="margin:0;color:#755337;">点击任意单元即可查看完整单词表、自然拼读音节拆分与中文释义，并一键开启美英双真人发音免费听写与 A4 错词卷打印。</p>
+      </div>
 ${sectionsHtml}
+      <nav class="site-nav" aria-label="站内专题导航">
+        <a href="../">🏠 返回首页</a>
+        <a href="../guide.html">📘 v8.0 家长指南</a>
+        <a href="../pep-english.html">📗 人教版 3–9 年级</a>
+        <a href="../shanghai-hujiao.html">📙 上海沪教版与中考</a>
+        <a href="../cambridge-test.html">🎯 剑桥 5 级词库</a>
+        <a href="../photo-dictation.html">📷 拍照听写与 A4 卷</a>
+      </nav>
+      <footer>单词守卫 Word Guard v8.0（playwordguard.com）· 免费无广告中小学英语听写工具</footer>
     </main>
   </body>
 </html>
@@ -614,8 +673,9 @@ ${body}
 
 async function main() {
   const args = new Set(process.argv.slice(2));
+  const isIndexOnly = args.has('--index-only');
   const isAll = args.has('--all');
-  const isSample = !isAll || args.has('--sample');
+  const isSample = !isAll && !isIndexOnly;
   const isDryRun = args.has('--dry-run');
 
   const { COURSES, wordById, syllableBreakIndices, wordFamily, encodeDictationShare } = await loadCoreModules();
@@ -647,6 +707,16 @@ async function main() {
     cur.prevEntry = i > 0 && allEntries[i - 1].course.id === cur.course.id ? allEntries[i - 1] : null;
     cur.nextEntry =
       i + 1 < allEntries.length && allEntries[i + 1].course.id === cur.course.id ? allEntries[i + 1] : null;
+  }
+
+  if (isIndexOnly) {
+    if (!isDryRun) {
+      fs.mkdirSync(WORDS_OUT_DIR, { recursive: true });
+      const indexHtml = renderWordsIndexHtml(allEntries);
+      fs.writeFileSync(path.join(WORDS_OUT_DIR, 'index.html'), indexHtml, 'utf8');
+      console.log(`Updated public/words/index.html (${allEntries.length} units, ${(Buffer.byteLength(indexHtml, 'utf8') / 1024).toFixed(1)} KB)`);
+    }
+    return;
   }
 
   const targetEntries = isSample ? allEntries.filter((e) => SAMPLE_SLUGS.has(e.slug)) : allEntries;
