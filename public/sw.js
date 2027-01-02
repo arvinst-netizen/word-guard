@@ -2,7 +2,7 @@
 // 1) HTML 导航（仅 3 KB）：1.2 秒快速网络优先，避免发版后旧 HTML 引用已删 JS 哈希导致 404 白屏；离线/弱网自动秒退本地缓存。
 // 2) JSON 清单（audio/art/ui index.json）：SWR 0ms 读缓存 + 后台静默更新。
 // 3) 带哈希的 /assets/* 与音图媒体：永久 Cache-First（media 桶上限 600 条 FIFO 淘汰）。
-const SHELL_CACHE = 'word-guard-shell-v80-seo1';
+const SHELL_CACHE = 'word-guard-shell-v80-seo2';
 const MEDIA_CACHE = 'word-guard-media-v1';
 const KEEP_CACHES = new Set([SHELL_CACHE, MEDIA_CACHE]);
 const MAX_MEDIA = 600;
@@ -11,6 +11,7 @@ const SEO_PASSTHROUGH = new Set([
   'robots.txt',
   'sitemap.xml',
   'llms.txt',
+  'llms-full.txt',
   'guide.html',
   'pep-english.html',
   'shanghai-hujiao.html',

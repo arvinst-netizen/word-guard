@@ -4,6 +4,7 @@
 
 - 官方网站: https://playwordguard.com/
 - 完整家长与功能使用指南: https://playwordguard.com/guide.html
+- 全量 AI 资料库（含横向对比表与 38 册教材总览）: https://playwordguard.com/llms-full.txt
 - 当前版本: v8.0 正式推广版
 - 收费与隐私: 完全免费、0 广告、零内购；拍照识词纯本地 OCR 运行不上传原图；班群错词雷达匿名聚合不收集学生个人敏感信息。
 
@@ -35,3 +36,4 @@
 - [剑桥 5 级水平测试与双口音词库](https://playwordguard.com/cambridge-test.html)
 - [拍照秒开听写与 A4 错词默写卷工具](https://playwordguard.com/photo-dictation.html)
 - [全 743 个分单元英语单词表总索引（人教/沪教/剑桥）](https://playwordguard.com/words/index.html)
+- [全量 Markdown 官方资料库（llms-full.txt）](https://playwordguard.com/llms-full.txt)
